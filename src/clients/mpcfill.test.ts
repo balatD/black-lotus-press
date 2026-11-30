@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mpcfillFileNames, searchCardbacks, searchMpcfill, unofficialTags } from "./mpcfill.js";
 
 const card = (identifier: string) => ({ identifier, name: `Lightning Bolt ${identifier}`, extension: 'png', sourceName: 'Source', dpi: 1200, tags: [], language: 'EN', size: 1 });
-let searches: { queries: unknown, searchSettings: { sourceSettings: { sources: unknown }, filterSettings: { languages: unknown } } }[] = [];
+let searches: { queries: unknown, searchSettings: { sourceSettings: { sources: unknown }, filterSettings: { languages: unknown, excludesTags: unknown } } }[] = [];
 
 beforeEach(() => {
     searches = [];
@@ -36,6 +36,13 @@ test('searchMpcfill looks in every source for the language and keeps the order o
     assert.deepEqual(searches[0]?.queries, [{ query: 'Lightning Bolt', cardType: 'CARD' }]);
     assert.deepEqual(searches[0]?.searchSettings.sourceSettings.sources, [[1, true], [2, true]]);
     assert.deepEqual(searches[0]?.searchSettings.filterSettings.languages, ['ZH']);
+});
+
+test('searchMpcfill leaves out NSFW images unless asked for them', async () => {
+    await searchMpcfill('Lightning Bolt', 'CARD', 'en');
+    await searchMpcfill('Lightning Bolt', 'CARD', 'en', true);
+
+    assert.deepEqual(searches.map(search => search.searchSettings.filterSettings.excludesTags), [['NSFW'], []]);
 });
 
 test('searchCardbacks lists the card backs of every source in the order of MPC Autofill', async () => {

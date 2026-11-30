@@ -1,8 +1,7 @@
-import { type FormEvent, useState } from "react";
-import { LifeBuoy, Package, PackageOpen, Plus, Search, SlidersHorizontal, Store, X } from "lucide-react";
-import { isValidOrderName, type Order, type Shop, type Tcg, TCG_NAMES } from "../../../../src/model.js";
+import { useState } from "react";
+import { LifeBuoy, Package, PackageOpen, Plus, Search, SlidersHorizontal, Store } from "lucide-react";
+import { isValidOrderName, type Order, type Shop, TCG_NAMES } from "../../../../src/model.js";
 import { buildPacks } from "../../../../src/pipeline/packs.js";
-import { errorMessage } from "../api.js";
 import { ColorBar, RegistrationMark } from "./Decor.js";
 import { Tasks } from "./Tasks.js";
 import { UpdateNotice } from "./UpdateNotice.js";
@@ -14,8 +13,7 @@ interface Props {
     orders: Order[];
     shop: Shop | undefined;
     onSwitchShop(): void;
-    creating: boolean;
-    onCreating(creating: boolean): void;
+    onNewOrder(): void;
     guide: boolean;
     onShowGuide(): void;
     guideSlot(slot: HTMLDivElement | null): void;
@@ -23,32 +21,13 @@ interface Props {
     profilesSelected: boolean;
     onSelectOrder(name: string): void;
     onSelectProfiles(): void;
-    onCreateOrder(name: string, tcg: Tcg): Promise<void>;
     onImportOrder(): void;
 }
 
-export function Rail({ orders, shop, onSwitchShop, creating, onCreating, guide, onShowGuide, guideSlot, selected, profilesSelected, onSelectOrder, onSelectProfiles, onCreateOrder, onImportOrder }: Props) {
-    const [name, setName] = useState('');
-    const [tcg, setTcg] = useState<Tcg>('magic');
-    const [error, setError] = useState<string>();
+export function Rail({ orders, shop, onSwitchShop, onNewOrder, guide, onShowGuide, guideSlot, selected, profilesSelected, onSelectOrder, onSelectProfiles, onImportOrder }: Props) {
     const [query, setQuery] = useState('');
     // Orders belong to a shop, so there is none to create before one is chosen.
-    useShortcut('n', () => shop && onCreating(true));
-
-    const problem = orderNameProblem(name, orders, shop);
-
-    async function submit(event: FormEvent) {
-        event.preventDefault();
-        if (problem) return;
-        try {
-            // Yu-Gi-Oh and Pokémon only print at home.
-            await onCreateOrder(name, shop === 'home' ? tcg : 'magic');
-            onCreating(false);
-            setName('');
-        } catch (e) {
-            setError(errorMessage(e));
-        }
-    }
+    useShortcut('n', () => shop && onNewOrder());
 
     return (
         <nav className="rail">
@@ -79,29 +58,10 @@ export function Rail({ orders, shop, onSwitchShop, creating, onCreating, guide, 
                 </ul>
             </div>
 
-            {creating ? (
-                <form data-guide="name" onSubmit={submit}>
-                    <input autoFocus placeholder="Order name" value={name} aria-invalid={name !== '' && !!problem} onChange={e => setName(e.target.value)}/>
-                    {name !== '' && problem && <span className="status error">{problem}</span>}
-                    {error && <span className="status error">{error}</span>}
-                    {shop === 'home' && (
-                        <div className="chips" role="group" aria-label="Card game">
-                            {(Object.keys(TCG_NAMES) as Tcg[]).map(game => (
-                                <button key={game} type="button" className="chip" aria-pressed={game === tcg} onClick={() => setTcg(game)}>{TCG_NAMES[game]}</button>
-                            ))}
-                        </div>
-                    )}
-                    <div className="row">
-                        <button type="submit" className="primary" disabled={!!problem}><Plus/>Create order</button>
-                        <button type="button" className="quiet" onClick={() => onCreating(false)}><X/>Cancel</button>
-                    </div>
-                </form>
-            ) : (
-                <div className="row">
-                    <button className="quiet" data-guide="create" onClick={() => onCreating(true)}><Plus/>New order</button>
-                    <button className="quiet" onClick={onImportOrder}><PackageOpen/>Import order</button>
-                </div>
-            )}
+            <div className="row">
+                <button className="quiet" data-guide="create" onClick={onNewOrder}><Plus/>New order</button>
+                <button className="quiet" onClick={onImportOrder}><PackageOpen/>Import order</button>
+            </div>
 
             <div className="guide-slot" ref={guideSlot}/>
 

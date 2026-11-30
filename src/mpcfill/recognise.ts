@@ -123,8 +123,8 @@ function illustration(printing: ScryfallCard, face: 'front' | 'back') {
 }
 
 // The MPC Autofill images of a face of the card, searched by the face's name for double-faced cards.
-export async function findMpcfillImages(card: Pick<OrderCard, 'name' | 'printing' | 'isToken'>, face: 'front' | 'back'): Promise<MpcfillCard[]> {
-    return await searchMpcfill(faceName(card, face), card.isToken ? 'TOKEN' : 'CARD', card.printing?.lang ?? 'en');
+export async function findMpcfillImages(card: Pick<OrderCard, 'name' | 'printing' | 'isToken'>, face: 'front' | 'back', nsfw = false): Promise<MpcfillCard[]> {
+    return await searchMpcfill(faceName(card, face), card.isToken ? 'TOKEN' : 'CARD', card.printing?.lang ?? 'en', nsfw);
 }
 
 // Printings without a scan that loads are left out of the comparison.

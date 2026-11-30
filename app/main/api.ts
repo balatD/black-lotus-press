@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
-import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, shell } from "electron";
 import type { Browser, BrowserContext } from "playwright";
 import { copyOrder, deleteOrder, exportOrder, importOrder, loadOrders, moveOrder, renameOrder, saveOrder } from "../../src/config/orderConfigManager.js";
 import { deleteProcessingProfile, loadProcessingProfiles, renameProcessingProfile, saveProcessingProfile } from "../../src/config/processingProfileManager.js";
@@ -307,7 +307,7 @@ export function registerApi(window: BrowserWindow) {
         searchTokens,
         searchCards,
         searchTcgCards,
-        searchMpcfill: findMpcfillImages,
+        searchMpcfill: (card, face) => findMpcfillImages(card, face, true),
         loadPrintingScans,
         recogniseMpcfill: recogniseMpcfillImages,
         async pickCustomImage() {
@@ -326,6 +326,9 @@ export function registerApi(window: BrowserWindow) {
             const images = [];
             for (const file of result.filePaths) images.push({ file: await importCustomImage(file, true), name: path.parse(file).name });
             return images;
+        },
+        async copyText(text) {
+            clipboard.writeText(text);
         },
 
         async updateStatus() {

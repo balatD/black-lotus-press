@@ -1,5 +1,5 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
-import { AppWindow, ArrowLeft, Check, ChevronLeft, ChevronRight, CircleStop, CloudUpload, ExternalLink, FileCode, FileDown, FlipHorizontal2, FolderOpen, Gauge, Image as ImageIcon, ListPlus, Maximize2, Package, Printer, RectangleVertical, RotateCw, Scissors, Sun, Thermometer, WandSparkles, X, ZoomIn, ZoomOut } from "lucide-react";
+import { AppWindow, ArrowLeft, Check, ChevronLeft, ChevronRight, CircleStop, CloudUpload, Copy, ExternalLink, FileCode, FileDown, FlipHorizontal2, FolderOpen, Gauge, Image as ImageIcon, ListPlus, Maximize2, Package, Printer, RectangleVertical, RotateCw, Scissors, Sun, Thermometer, WandSparkles, X, ZoomIn, ZoomOut } from "lucide-react";
 import { cardSize, DEFAULT_ADJUSTMENTS, DEFAULT_HOME_PRINT, type GpuStats, type Handover, type HomePrint, type Order, type OrderCard, packsToSkip, type UploadedGame } from "../../../../src/model.js";
 import {
     BLANK_FACE,
@@ -16,6 +16,7 @@ import {
     type Slot
 } from "../../../../src/pipeline/packs.js";
 import { backSlots, fittingGrids, GUIDE_COLORS, guidePath, IMAGE_BLEED_MM, PAPERS, sheetLayout, withFittingGrid } from "../../../../src/output/sheetLayout.js";
+import { printSettingsCode, readPrintSettingsCode, type SharedPrintSettings } from "../../../../src/output/settingsCode.js";
 import { adjustmentFilter, percent } from "../adjust.js";
 import { AdjustmentSliders } from "../components/AdjustmentSliders.js";
 import { useStoredState } from "../useStoredState.js";
@@ -416,6 +417,7 @@ function HomeSheet({ order, update, pages, cards, status }: {
         <section className="home-section">
             <div className="home-settings">
                 <h2><Printer/>Print settings</h2>
+                <SettingsCode settings={settings} onUse={set}/>
                 <div className="field">
                     <label htmlFor="home-paper">Paper</label>
                     <select id="home-paper" value={settings.paper} onChange={e => set({ paper: e.target.value as HomePrint['paper'] })}>
@@ -635,6 +637,46 @@ function HomeSheet({ order, update, pages, cards, status }: {
                 </>}
             </div>
         </section>
+    );
+}
+
+function SettingsCode({ settings, onUse }: { settings: HomePrint, onUse(shared: SharedPrintSettings): void }) {
+    const [code, setCode] = useState('');
+    const [message, setMessage] = useState<{ text: string, error: boolean }>();
+
+    async function copy() {
+        try {
+            await api.copyText(printSettingsCode(settings));
+            setMessage({ text: 'Copied the settings code.', error: false });
+        } catch (e) {
+            setMessage({ text: errorMessage(e), error: true });
+        }
+    }
+
+    function use() {
+        try {
+            onUse(readPrintSettingsCode(code));
+            setCode('');
+            setMessage({ text: 'Took over the settings of the code.', error: false });
+        } catch (e) {
+            setMessage({ text: errorMessage(e), error: true });
+        }
+    }
+
+    return (
+        <div className="field">
+            <label htmlFor="home-settings-code">Settings code</label>
+            <div className="row">
+                <input id="home-settings-code" className="grow" placeholder="Paste a code from someone else" spellCheck={false} value={code}
+                       onChange={e => setCode(e.target.value)} onKeyDown={e => e.key === 'Enter' && code.trim() && use()}/>
+                <button disabled={!code.trim()} onClick={use}><Check/>Use code</button>
+            </div>
+            <div className="row" style={{ gridColumn: 2 }}>
+                <button onClick={() => void copy()}><Copy/>Copy settings code</button>
+            </div>
+            {message && <p className={`hint${message.error ? ' error' : ''}`} role={message.error ? 'alert' : 'status'}>{message.text}</p>}
+            <p className="hint">The code carries the page layout of these settings to another order or to someone else, without the moved cards and backs, the copies and the cards to print.</p>
+        </div>
     );
 }
 

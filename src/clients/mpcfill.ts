@@ -65,9 +65,9 @@ export const unofficialTags = once(async () => {
 });
 
 // No languages means all of them.
-async function searchSettings(languages: string[]) {
+async function searchSettings(languages: string[], nsfw = false) {
     return {
-        filterSettings: { excludesTags: ['NSFW'], includesTags: [], languages, minimumDPI: 0, maximumDPI: 1500, maximumSize: 30 },
+        filterSettings: { excludesTags: nsfw ? [] : ['NSFW'], includesTags: [], languages, minimumDPI: 0, maximumDPI: 1500, maximumSize: 30 },
         searchTypeSettings: { fuzzySearch: false, filterCardbacks: false },
         sourceSettings: { sources: (await sources()).map(pk => [pk, true]) }
     };
@@ -84,8 +84,8 @@ async function imagesOf(ids: string[]): Promise<MpcfillCard[]> {
 }
 
 // All images of a card name in a Scryfall language, in the order MPC Autofill ranks them. Double-faced cards are searched by face.
-export async function searchMpcfill(query: string, cardType: 'CARD' | 'TOKEN', language: string): Promise<MpcfillCard[]> {
-    const settings = await searchSettings([language.startsWith('zh') ? 'ZH' : language.toUpperCase()]);
+export async function searchMpcfill(query: string, cardType: 'CARD' | 'TOKEN', language: string, nsfw = false): Promise<MpcfillCard[]> {
+    const settings = await searchSettings([language.startsWith('zh') ? 'ZH' : language.toUpperCase()], nsfw);
     const search = await call<{ results: Record<string, Record<string, string[]>> }>('/2/editorSearch/', { queries: [{ query, cardType }], searchSettings: settings });
     return await imagesOf(Object.values(search.results)[0]?.[cardType] ?? []);
 }

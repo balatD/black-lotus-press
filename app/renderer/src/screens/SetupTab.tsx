@@ -206,7 +206,7 @@ function CardBack({ driveId, onChange }: { driveId: string, onChange(driveId: st
 }
 
 // Other cards are own images in a size of their own; the grid of the pages follows the size.
-function CardSizeSection({ order, onChange }: { order: Order, onChange(order: Order): void }) {
+export function CardSizeSection({ order, onChange }: { order: Order, onChange(order: Order): void }) {
     const size = cardSize(order);
     const preset = CARD_SIZE_PRESETS.find(([, presetSize]) => presetSize.width === size.width && presetSize.height === size.height);
     const [custom, setCustom] = useState(preset === undefined);

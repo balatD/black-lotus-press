@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- *New order* opens a dialog for the name, the card language of Magic and Pokémon cards and the processing profile, and at the home printer for the card game, with where its decks come from, and the size of other cards. A cancelled dialog leaves no order behind.
+- Print at home: *Copy settings code* gives the page layout of an order as a code, to send to someone else or to take to another order, where *Use code* takes it over. It leaves out the moved cards and backs, the copies and the cards to print.
+- The MPC Autofill images of the card editor can be searched by name, source or tag, shown only for some sources or tags, from a minimum resolution or without those tagged as custom, and sorted by resolution, source or name. *Show NSFW images* adds the images tagged NSFW, with their tag, and *Only NSFW images* shows nothing but them; *Use the sharpest MPC Autofill images* never picks them.
+
 ## 2.8.0
 
 Lorcana and One Piece decks, your own cards in any size, printing on both sides and for Silhouette cutters, and Magic cards in other languages.

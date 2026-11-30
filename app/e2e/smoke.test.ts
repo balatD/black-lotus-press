@@ -380,6 +380,7 @@ test('the steps of an imported order are ticked, and the bar below them leads on
 
 test('a new order starts at its decks, offers the boards of the pasted deck, and its empty steps lead back there', async () => {
     await window.getByRole('button', { name: 'New order' }).click();
+    assert.equal(await window.getByRole('group', { name: 'Card game' }).count(), 0, 'meinspiel.de prints Magic only');
     await window.getByPlaceholder('Order name').fill('guided');
     await window.getByRole('button', { name: 'Create order' }).click();
     await window.getByRole('heading', { name: 'guided' }).waitFor();
@@ -598,6 +599,38 @@ test('Print… hands the pages of a home printer order to the system print dialo
     await window.getByRole('button', { name: /^test/ }).waitFor();
 });
 
+test('the page layout of a home printer order goes as a code to another order, which takes it over', async () => {
+    const clipboard = await app.evaluate(({ clipboard }) => clipboard.readText());
+    await window.getByRole('button', { name: 'Switch print shop' }).click();
+    await chooseShop('Home printer');
+    await window.getByRole('button', { name: /home deck/ }).click();
+    await window.getByRole('tab', { name: 'Print' }).click();
+    await window.getByLabel('Page guides', { exact: true }).selectOption({ label: 'Cut lines across the page' });
+    await window.getByLabel('Card guides', { exact: true }).selectOption({ label: 'All around every card' });
+    await window.getByRole('button', { name: 'Copy settings code' }).click();
+    await window.getByText('Copied the settings code.').waitFor();
+    const code = await app.evaluate(({ clipboard }) => clipboard.readText());
+    assert.match(code, /^BLP1:/);
+
+    await window.getByRole('button', { name: /pdf deck/ }).click();
+    await window.getByRole('tab', { name: 'Print' }).click();
+    const field = window.getByLabel('Settings code', { exact: true });
+    await field.fill('not a code');
+    await window.getByRole('button', { name: 'Use code' }).click();
+    await window.getByText('This is not a print settings code of Black Lotus Press.').waitFor();
+    await field.fill(code);
+    await field.press('Enter');
+    await window.getByText('Took over the settings of the code.').waitFor();
+    assert.equal(await window.getByLabel('Page guides', { exact: true }).inputValue(), 'cut-lines');
+    assert.equal(await window.getByLabel('Card guides', { exact: true }).inputValue(), 'full');
+    assert.equal(await field.inputValue(), '');
+
+    await app.evaluate(({ clipboard }, text) => clipboard.writeText(text), clipboard);
+    await window.getByRole('button', { name: 'Switch print shop' }).click();
+    await chooseShop('meinspiel.de');
+    await window.getByRole('button', { name: /^test/ }).waitFor();
+});
+
 test('an order moves to another shop and is copied back, and opens there each time', async () => {
     await window.getByRole('button', { name: /travel deck/ }).click();
     const dialog = window.locator('.transfer-dialog');
@@ -783,6 +816,83 @@ test('a Magic order switches its cards to their printings in another language, a
     await editor.getByRole('button', { name: 'Close' }).click();
 });
 
+test('the MPC Autofill images of a card are searched, filtered by source, tag and resolution, and sorted, with NSFW images on request or only them', async () => {
+    const images = [
+        { identifier: 'mpc-1', name: 'Card a (Borderless)', extension: 'png', sourceName: 'Chilli', dpi: 600, tags: ['Borderless'] },
+        { identifier: 'mpc-2', name: 'Card a', extension: 'png', sourceName: 'Erik', dpi: 1200, tags: [] },
+        { identifier: 'mpc-3', name: 'Card a [Foil]', extension: 'png', sourceName: 'Chilli', dpi: 300, tags: ['Full Art'] },
+        { identifier: 'mpc-4', name: 'Card a (Pinup)', extension: 'png', sourceName: 'Erik', dpi: 800, tags: ['NSFW'] }
+    ];
+    // The previews cannot be compared, so all images count as not recognised.
+    await app.evaluate(({ }, { images, printing }) => {
+        const real = globalThis.fetch;
+        globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+            const url = String(input);
+            if (url === 'https://mpcfill.com/2/sources/') return Response.json({ results: { 1: { pk: 1 } } });
+            if (url === 'https://mpcfill.com/2/tags/') return Response.json({ tags: [] });
+            if (url === 'https://mpcfill.com/2/editorSearch/') return Response.json({ results: { 'card a': { CARD: images.map(image => image.identifier) } } });
+            if (url === 'https://mpcfill.com/2/cards/') return Response.json({ results: Object.fromEntries(images.map(image => [image.identifier, image])) });
+            if (url.startsWith('https://img.mpcautofill.com/')) return new Response(null, { status: 404 });
+            if (url.startsWith('https://api.scryfall.com/cards/search')) return Response.json({ data: [printing], has_more: false });
+            return real(input, init);
+        }) as typeof fetch;
+    }, { images, printing: pricedPrinting('a', '2.00') });
+    await window.route('https://img.mpcautofill.com/**', route => route.fulfill({ contentType: 'image/png', body: Buffer.from(PIXEL.split(',')[1]!, 'base64') }));
+    await window.getByRole('button', { name: /^test/ }).click();
+    await window.getByRole('tab', { name: 'Cards' }).click();
+    await window.getByRole('button', { name: 'List', exact: true }).click();
+    await window.locator('.card-row', { hasText: 'Card a' }).locator('.card-name').click();
+    const editor = window.locator('.card-editor');
+    await editor.getByRole('button', { name: 'MPC Autofill', exact: true }).click();
+    await editor.getByText('3 of 4 images shown.').waitFor();
+    await editor.locator('summary', { hasText: 'Not recognised' }).click();
+    const shown = () => editor.locator('details:not(.chip-filter) .printing').evaluateAll(tiles => tiles.map(tile => tile.getAttribute('title')));
+    assert.deepEqual(await shown(), ['Card a (Borderless)', 'Card a', 'Card a [Foil]']);
+
+    const nsfw = editor.getByLabel('Show NSFW images');
+    await editor.locator('summary', { hasText: 'Tags' }).click();
+    assert.equal(await editor.getByRole('group', { name: 'Tags' }).getByRole('button', { name: /^NSFW/ }).count(), 0);
+    await nsfw.check();
+    await editor.getByRole('group', { name: 'Tags' }).getByRole('button', { name: 'NSFW (1)' }).click();
+    assert.deepEqual(await shown(), ['Card a (Pinup)']);
+    await editor.getByRole('group', { name: 'Tags' }).getByRole('button', { name: 'NSFW (1)' }).click();
+    await editor.getByText('4 of 4 images shown.').waitFor();
+    await nsfw.uncheck();
+    await editor.getByText('3 of 4 images shown.').waitFor();
+    await editor.getByLabel('Only NSFW images').check();
+    assert.ok(await nsfw.isChecked(), 'only NSFW images shows them');
+    assert.deepEqual(await shown(), ['Card a (Pinup)']);
+    assert.equal(await editor.getByRole('group', { name: 'Tags' }).getByRole('button', { name: /^Full Art/ }).count(), 0);
+    await nsfw.uncheck();
+    assert.ok(!await editor.getByLabel('Only NSFW images').isChecked());
+    await editor.getByText('3 of 4 images shown.').waitFor();
+
+    const search = editor.getByPlaceholder('Name, source or tag');
+    await search.fill('erik');
+    await editor.getByText('1 of 4 images shown.').waitFor();
+    await search.fill('card borderless');
+    assert.deepEqual(await shown(), ['Card a (Borderless)']);
+    await search.fill('');
+
+    await editor.locator('summary', { hasText: 'Sources' }).click();
+    await editor.getByRole('group', { name: 'Sources' }).getByRole('button', { name: 'Chilli (2)' }).click();
+    await editor.getByText('2 of 4 images shown.').waitFor();
+    await editor.getByRole('group', { name: 'Tags' }).getByRole('button', { name: 'Full Art (1)' }).click();
+    assert.deepEqual(await shown(), ['Card a [Foil]']);
+    await editor.getByRole('group', { name: 'Tags' }).getByRole('button', { name: 'Full Art (1)' }).click();
+    await editor.getByRole('group', { name: 'Sources' }).getByRole('button', { name: 'Chilli (2)' }).click();
+
+    await editor.getByRole('combobox', { name: /^Resolution/ }).selectOption({ label: '600 dpi or more' });
+    await editor.getByText('2 of 4 images shown.').waitFor();
+    await editor.getByRole('combobox', { name: /^Sort/ }).selectOption({ label: 'Highest resolution first' });
+    assert.deepEqual(await shown(), ['Card a', 'Card a (Borderless)']);
+
+    await editor.getByRole('combobox', { name: /^Resolution/ }).selectOption({ label: 'Any' });
+    await editor.getByRole('combobox', { name: /^Sort/ }).selectOption({ label: 'As MPC Autofill ranks them' });
+    await editor.getByRole('button', { name: 'Close' }).click();
+    await window.unroute('https://img.mpcautofill.com/**');
+});
+
 test('one click fills all blank slots of the pack with copies of the tokens', async () => {
     await window.getByRole('button', { name: /fill deck/ }).click();
     await window.getByRole('tab', { name: 'Cards' }).click();
@@ -834,7 +944,7 @@ test('Yu-Gi-Oh orders print at home only, from a pasted deck list, at 59 × 86 m
     await chooseShop('Home printer');
 
     await window.getByRole('button', { name: 'New order' }).click();
-    await window.getByRole('button', { name: 'Yu-Gi-Oh', exact: true }).click();
+    await window.getByRole('button', { name: /^Yu-Gi-Oh/ }).click();
     await window.getByPlaceholder('Order name').fill('kaiba');
     await window.getByRole('button', { name: 'Create order' }).click();
     await window.getByRole('heading', { name: 'Deck lists' }).waitFor();
@@ -878,11 +988,12 @@ test('other cards print at home from own images in a size of their own, with the
     await chooseShop('Home printer');
 
     await window.getByRole('button', { name: 'New order' }).click();
-    await window.getByRole('button', { name: 'Other cards', exact: true }).click();
+    await window.getByRole('button', { name: /^Other cards/ }).click();
     await window.getByPlaceholder('Order name').fill('tarot');
-    await window.getByRole('button', { name: 'Create order' }).click();
-    await window.getByRole('heading', { name: 'Card size' }).waitFor();
     await window.getByLabel('Size', { exact: true }).selectOption({ label: 'Standard tarot, 69.8 × 120.7 mm' });
+    await window.getByRole('button', { name: 'Create order' }).click();
+    await window.getByRole('heading', { name: 'tarot' }).waitFor();
+    assert.equal(await window.getByLabel('Size', { exact: true }).inputValue(), 'Standard tarot');
     await window.getByRole('tab', { name: 'Cards' }).click();
     await window.getByRole('button', { name: 'Add images…' }).click();
     await window.getByText('tarot two').first().waitFor();
@@ -907,7 +1018,7 @@ test('Lorcana orders take a pasted deck list, with the cards from Lorcast', asyn
         image_uris: { digital: { large: 'https://cards.lorcast.io/card/digital/large/crd_a6f3c215973844fc8ae5cbc2a4ea388f.avif' } } });
 
     await window.getByRole('button', { name: 'New order' }).click();
-    await window.getByRole('button', { name: 'Lorcana', exact: true }).click();
+    await window.getByRole('button', { name: /^Lorcana/ }).click();
     await window.getByPlaceholder('Order name').fill('ink');
     await window.getByRole('button', { name: 'Create order' }).click();
     await window.getByLabel('New deck list').fill('4 Elsa - Snow Queen');
@@ -915,6 +1026,35 @@ test('Lorcana orders take a pasted deck list, with the cards from Lorcast', asyn
     await window.locator('.deck').getByText('4 cards').waitFor();
     await window.getByRole('button', { name: 'Next: Cards' }).click();
     await window.getByText('Elsa - Snow Queen').first().waitFor();
+
+    await window.getByRole('button', { name: 'Switch print shop' }).click();
+    await chooseShop('meinspiel.de');
+    await window.getByRole('button', { name: /^test/ }).waitFor();
+});
+
+test('a new order gets its card game and language in its dialog, and a cancelled one leaves nothing behind', async () => {
+    await window.getByRole('button', { name: 'Switch print shop' }).click();
+    await chooseShop('Home printer');
+    const dialog = window.getByRole('dialog', { name: 'New order' });
+
+    await window.getByRole('button', { name: 'New order' }).click();
+    await dialog.getByPlaceholder('Order name').fill('never');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await dialog.waitFor({ state: 'detached' });
+    assert.equal(await window.getByRole('button', { name: /^never/ }).count(), 0);
+
+    await window.getByRole('button', { name: 'New order' }).click();
+    assert.equal(await dialog.getByPlaceholder('Order name').inputValue(), '');
+    await dialog.getByPlaceholder('Order name').fill('ink');
+    await dialog.getByText('An order with this name exists already.').waitFor();
+    assert.ok(await dialog.getByRole('button', { name: 'Create order' }).isDisabled());
+    await dialog.getByPlaceholder('Order name').fill('pika');
+    await dialog.getByRole('button', { name: /^Pokémon/ }).click();
+    await dialog.getByLabel('Card language').selectOption({ label: 'German' });
+    await dialog.getByRole('button', { name: 'Create order' }).click();
+    await dialog.waitFor({ state: 'detached' });
+    await window.getByRole('heading', { name: 'pika' }).waitFor();
+    assert.equal(await window.getByLabel('Card language').inputValue(), 'de');
 
     await window.getByRole('button', { name: 'Switch print shop' }).click();
     await chooseShop('meinspiel.de');
@@ -959,7 +1099,8 @@ test('keyboard shortcuts switch the tabs, find a card and start a new order, but
 
     await window.keyboard.press('ControlOrMeta+N');
     await window.locator('input[placeholder="Order name"]:focus').waitFor();
-    await window.locator('.rail').getByRole('button', { name: 'Cancel' }).click();
+    await window.getByRole('dialog', { name: 'New order' }).getByRole('button', { name: 'Cancel' }).click();
+    await window.getByRole('dialog', { name: 'New order' }).waitFor({ state: 'detached' });
 });
 
 test('a task that ends while the app is in the background shows a notification', async () => {

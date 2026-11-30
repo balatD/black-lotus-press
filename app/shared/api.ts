@@ -89,7 +89,7 @@ export interface Api {
     searchCards(name: string): Promise<ScryfallCard[]>;
     // The other artworks of a Yu-Gi-Oh card, or the printings of a Pokémon card in a language, by the card's name.
     searchTcgCards(tcg: ListTcg, name: string, language: string): Promise<TcgCard[]>;
-    // The MPC Autofill images of a face of the card, in MPC Autofill's order.
+    // The MPC Autofill images of a face of the card, NSFW ones too, in MPC Autofill's order.
     searchMpcfill(card: Pick<OrderCard, 'name' | 'printing' | 'isToken'>, face: 'front' | 'back'): Promise<MpcfillCard[]>;
     // Loads the Scryfall scans the comparison needs; the window asks for a few at a time to show the progress.
     loadPrintingScans(face: 'front' | 'back', printings: ScryfallCard[]): Promise<void>;
@@ -99,6 +99,8 @@ export interface Api {
     pickCustomImage(): Promise<string | undefined>;
     // Images of other cards, one card each, in any orientation, named after their files.
     pickCardImages(): Promise<{ file: string, name: string }[]>;
+    // The clipboard of the window only takes text while the window has the focus.
+    copyText(text: string): Promise<void>;
 
     // The newer release found since the start, if any; changes arrive through onUpdate.
     updateStatus(): Promise<Update | undefined>;
@@ -110,7 +112,7 @@ export const API_METHODS = [
     'listProfiles', 'saveProfile', 'renameProfile', 'deleteProfile', 'installUpscayl', 'listUpscaylModels', 'chooseFolder',
     'listOrders', 'saveOrder', 'deleteOrder', 'moveOrder', 'copyOrder', 'renameOrder', 'listCardbacks', 'previewCardBack', 'saveMpcfillXml', 'saveHomePdf', 'saveCutFile', 'printHome', 'exportOrder', 'importOrder', 'openOrderFolder',
     'importDeck', 'importDeckList', 'translatePrintings', 'processImages', 'reprocessImages', 'processCard', 'uploadPacks', 'sendToPrinterstudio', 'pickMpcfillImages', 'listTasks', 'showShopBrowser', 'stopTask',
-    'imageStatus', 'gpuStats', 'searchPrintings', 'searchTokens', 'searchCards', 'searchTcgCards', 'searchMpcfill', 'loadPrintingScans', 'recogniseMpcfill', 'pickCustomImage', 'pickCardImages', 'updateStatus', 'installUpdate'
+    'imageStatus', 'gpuStats', 'searchPrintings', 'searchTokens', 'searchCards', 'searchTcgCards', 'searchMpcfill', 'loadPrintingScans', 'recogniseMpcfill', 'pickCustomImage', 'pickCardImages', 'copyText', 'updateStatus', 'installUpdate'
 ] as const satisfies readonly (keyof Api)[];
 
 // Fails to compile when a method of Api is missing from API_METHODS.

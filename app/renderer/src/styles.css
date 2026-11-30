@@ -279,6 +279,7 @@ input[type="checkbox"] { accent-color: var(--cyan); }
 .field { display: grid; grid-template-columns: 11rem 1fr; align-items: center; gap: 0.75rem; }
 .field > label { color: var(--muted); }
 .field .hint { grid-column: 2; font-size: var(--step--1); color: var(--muted); }
+.field .hint.error { color: var(--magenta); }
 .row { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .grow { flex: 1; min-width: 0; }
 
@@ -392,6 +393,11 @@ details[open] > summary { margin-bottom: 0.75rem; }
 
 .review-dialog { width: min(56rem, 92vw); }
 .transfer-dialog { width: min(38rem, 92vw); }
+.new-order-dialog { width: min(48rem, 92vw); }
+.game-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.5rem; }
+.game-choice { flex-direction: column; align-items: flex-start; gap: 0.15rem; padding: 0.6rem 0.75rem; text-align: left; }
+.game-choice[aria-pressed="true"] { border-color: var(--cyan); background: rgb(25 167 224 / 0.14); }
+.game-choice[aria-pressed="true"] strong { color: var(--cyan); }
 .transfer-option { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 .transfer-option input { width: 100%; }
 .cardback-dialog { width: min(72rem, 92vw); }
@@ -460,6 +466,7 @@ details[open] > summary { margin-bottom: 0.75rem; }
 .chips { display: inline-flex; flex-wrap: wrap; gap: 0.35rem; }
 .chip { padding: 0.2rem 0.7rem; border-radius: 999px; font-size: var(--step--1); }
 .chip[aria-pressed="true"] { border-color: var(--cyan); background: rgb(25 167 224 / 0.14); color: var(--cyan); }
+.chip-filter { margin-bottom: 0.5rem; }
 
 .printing-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile-width, 9rem), 1fr)); gap: 1rem 0.75rem; margin-top: 0.75rem; }
 .printing { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; padding: 10px; border: none; background: none; text-align: left; }

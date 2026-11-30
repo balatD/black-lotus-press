@@ -49,7 +49,7 @@ test('a shop without orders offers to create the first one', async () => {
     await window.getByRole('button', { name: 'Create your first order' }).click();
     await window.locator('input[placeholder="Order name"]:focus').waitFor();
 
-    await window.locator('.rail').getByRole('button', { name: 'Cancel' }).click();
+    await window.getByRole('dialog', { name: 'New order' }).getByRole('button', { name: 'Cancel' }).click();
     await window.getByRole('button', { name: 'Switch print shop' }).click();
     await window.locator('.shop-picker').getByRole('button', { name: 'meinspiel.de' }).click();
     await window.getByRole('heading', { name: 'Pick an order on the left' }).waitFor();

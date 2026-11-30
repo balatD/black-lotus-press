@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Plus } from "lucide-react";
-import { DefaultOrder, type Order, type ProcessingProfile, type Shop, type Tcg } from "../../../src/model.js";
+import type { Order, ProcessingProfile, Shop } from "../../../src/model.js";
 import { api, errorMessage } from "./api.js";
 import { Rail } from "./components/Rail.js";
+import { NewOrder } from "./components/NewOrder.js";
 import { OrderScreen, type OrderTab } from "./screens/OrderScreen.js";
 import { ProfilesScreen } from "./screens/ProfilesScreen.js";
 import { RegistrationMark } from "./components/Decor.js";
@@ -28,7 +29,7 @@ export function App() {
     const [defaultShop, setDefaultShop] = useStoredState<Shop | null>('default-shop', null);
     // Asked on every start, after the splash, unless a default shop was chosen.
     const [shop, setShop] = useState<Shop | undefined>(defaultShop ?? undefined);
-    // The form for a new order in the sidebar, which the empty screen opens as well.
+    // The dialog for a new order, which the sidebar and the empty screen open.
     const [creating, setCreating] = useState(false);
     // Decided when the orders first load: the guide is for a first order, so it starts on only when there are none.
     const [guide, setGuide] = useStoredState<boolean | null>('guide', null);
@@ -90,12 +91,11 @@ export function App() {
         return window.confirm('Leave the processing profile without saving your changes?');
     }
 
-    async function createOrder(name: string, tcg: Tcg) {
+    async function createOrder(order: Order) {
         if (!mayLeave()) return;
-        const order: Order = { ...DefaultOrder, name, shop: shop!, tcg, profile: profiles[0] ?? DefaultOrder.profile };
         await api.saveOrder(order);
         await reload();
-        setView({ type: 'order', name });
+        setView({ type: 'order', name: order.name });
     }
 
     async function deleteOrder(order: Order) {
@@ -167,13 +167,13 @@ export function App() {
         <>
         {splash && <Splash onDone={endSplash}/>}
         {!splash && !shop && <ShopPicker defaultShop={defaultShop} onPick={pickShop}/>}
+        {creating && shop && <NewOrder shop={shop} orders={orders} profiles={profiles} onCreate={createOrder} onClose={() => setCreating(false)}/>}
         <div className={`app ${splash || !shop ? 'waiting' : 'revealed'}`}>
             <Rail
                 orders={orders}
                 shop={shop}
                 onSwitchShop={() => void switchShop()}
-                creating={creating}
-                onCreating={setCreating}
+                onNewOrder={() => setCreating(true)}
                 guide={guide === true}
                 onShowGuide={() => setGuide(true)}
                 guideSlot={setGuideSlot}
@@ -181,7 +181,6 @@ export function App() {
                 profilesSelected={view.type === 'profiles'}
                 onSelectOrder={name => void show({ type: 'order', name })}
                 onSelectProfiles={() => void show({ type: 'profiles' })}
-                onCreateOrder={createOrder}
                 onImportOrder={() => void importOrder().catch(e => setError(errorMessage(e)))}
             />
             <main className="content">
