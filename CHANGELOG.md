@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2.9.0
+
+New orders in a dialog, print settings to share as a code, and search, filters and NSFW images for MPC Autofill.
 
 - *New order* opens a dialog for the name, the card language of Magic and Pokémon cards and the processing profile, and at the home printer for the card game, with where its decks come from, and the size of other cards. A cancelled dialog leaves no order behind.
 - Print at home: *Copy settings code* gives the page layout of an order as a code, to send to someone else or to take to another order, where *Use code* takes it over. It leaves out the moved cards and backs, the copies and the cards to print.
