@@ -25,6 +25,7 @@ beforeEach(async () => {
     mock.method(globalThis, 'fetch', async (url: string) => {
         fetched.push(url);
         if (url.includes('/missing.png')) return new Response('not found', { status: 404 });
+        if (url.includes('id=sorcery-')) return new Response(new Uint8Array(pokemonImage), { status: 200, headers: { 'content-type': 'image/png' } });
         if (url.includes('googleusercontent.com') || url.includes('drive.google.com')) return new Response(new Uint8Array(mpcImage), { status: 200, headers: { 'content-type': 'image/jpeg' } });
         if (url.includes('images.ygoprodeck.com')) return new Response(new Uint8Array(ygoImage), { status: 200, headers: { 'content-type': 'image/jpeg' } });
         if (url.includes('assets.tcgdex.net')) return new Response(new Uint8Array(pokemonImage), { status: 200, headers: { 'content-type': 'image/png' } });
@@ -150,6 +151,18 @@ test('processImages fills the transparent corners of Pokémon scans and brings t
     assert.deepEqual([info.width, info.height], [658, 896]);
     const bleed = 29;
     const corner = (bleed * info.width + bleed) * info.channels;
+    assert.ok(data[corner]! < 240 || data[corner + 2]! < 240, `the corner of the card is not white: ${[...data.subarray(corner, corner + 3)]}`);
+});
+
+test('processImages fills the transparent corners of Sorcery images', async () => {
+    const tcgCard = { tcg: 'sorcery' as const, id: '002-arid_desert-b-s', image: 'https://drive.google.com/uc?export=download&id=sorcery-arid' };
+    const target: Order = { ...order([card('arid', 1, { tcgCard })], 150), shop: 'home', tcg: 'sorcery' };
+
+    await processImages(target);
+
+    const { data, info } = await sharp(path.join(cardsDir(target), 'base-sorcery-002-arid_desert-b-s.jpg')).raw().toBuffer({ resolveWithObject: true });
+    assert.deepEqual([info.width, info.height], [658, 896]);
+    const corner = (29 * info.width + 29) * info.channels;
     assert.ok(data[corner]! < 240 || data[corner + 2]! < 240, `the corner of the card is not white: ${[...data.subarray(corner, corner + 3)]}`);
 });
 

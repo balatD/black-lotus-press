@@ -3,6 +3,7 @@ import { findYgoCards, searchYgoArtworks } from "../clients/ygoprodeck.js";
 import { findTcgdexSet, searchTcgdexCards, type TcgdexCard, tcgdexSetCards } from "../clients/tcgdex.js";
 import { lorcanaName, searchLorcanaPrintings } from "../clients/lorcast.js";
 import { findOnePieceCards, onePieceName } from "../clients/optcg.js";
+import { findSorceryImage, getSorceryDeck, searchSorceryPrintings, type SorceryDeckEntry } from "../clients/sorcery.js";
 import { type DeckConfig, DeckData, type ListTcg, type OnProgress, type OrderCard, POKEMON_LANGUAGES, type TcgCard, tcgCardKey } from "../model.js";
 
 export interface YgoEntry {
@@ -249,10 +250,41 @@ async function importPokemonList(deck: DeckConfig, language: string, onProgress?
     return { cards, notes };
 }
 
-// The other artworks of a Yu-Gi-Oh card, the printings of a Pokémon card in a language or of a Lorcana card, by the card's name,
+// The board of a Sorcery deck, the boards to tick that take it in and its name here; the avatar always comes along.
+const SORCERY_BOARDS: [SorceryDeckEntry['board'], DeckData | undefined, string][] = [
+    ['Avatar', undefined, 'avatar'], ['Main', DeckData.MainBoard, DeckData.MainBoard], ['Collection', DeckData.SideBoard, 'collection'], ['Maybeboard', DeckData.Considering, DeckData.Considering]
+];
+
+// The cards of a Sorcery deck in the printings it names; a printing without an image is replaced by another of the card.
+export async function importSorceryDeck(deck: DeckConfig, onProgress?: OnProgress, signal?: AbortSignal): Promise<{ name: string, cards: OrderCard[], notes: string[] }> {
+    onProgress?.({ type: 'progress', done: 0, total: 0, message: 'Loading the deck from sorcerytcg.com' });
+    const sorcery = await getSorceryDeck(deck.url, signal);
+    onProgress?.({ type: 'progress', done: 0, total: 0, message: 'Looking up the card images' });
+
+    const cards: OrderCard[] = [];
+    const notes: string[] = [];
+    for (const [board, data, boardName] of SORCERY_BOARDS) {
+        if (data && !deck.data.includes(data)) continue;
+        for (const entry of sorcery.decklist.filter(entry => entry.board === board)) {
+            const image = await findSorceryImage(entry.printing.slug);
+            const printing = image ? { slug: entry.printing.slug, image } : (await searchSorceryPrintings(entry.card.name))[0];
+            signal?.throwIfAborted();
+            if (!printing) {
+                notes.push(`sorcerytcg.com has no image of ${entry.card.name}.`);
+                continue;
+            }
+            if (!image) notes.push(`${entry.card.name} ${entry.printing.slug} has no image and prints as ${printing.slug}.`);
+            cards.push(listCard(deck, boardName, entry.card.name, entry.quantity, entry.id, { tcg: 'sorcery', id: printing.slug, image: printing.image }));
+        }
+    }
+    return { name: sorcery.name, cards, notes };
+}
+
+// The other artworks of a Yu-Gi-Oh card, the printings of a Pokémon card in a language or of a Lorcana or Sorcery card, by the card's name,
 // or the artworks of a One Piece card, by its id.
-export async function searchTcgCards(tcg: ListTcg, name: string, language: string): Promise<TcgCard[]> {
+export async function searchTcgCards(tcg: TcgCard['tcg'], name: string, language: string): Promise<TcgCard[]> {
     if (tcg === 'yugioh') return await searchYgoArtworks(name);
+    if (tcg === 'sorcery') return (await searchSorceryPrintings(name)).map(printing => ({ tcg: 'sorcery' as const, id: printing.slug, image: printing.image }));
     if (tcg === 'lorcana') return (await searchLorcanaPrintings(name)).map(card => ({ tcg: 'lorcana' as const, id: card.id, image: card.image_uris!.digital!.large! }));
     if (tcg === 'onepiece') return (await findOnePieceCards(name)).map(card => ({ tcg: 'onepiece' as const, id: card.card_image_id, image: card.card_image }));
     return (await searchTcgdexCards(language, name))

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { changePrinting, chooseMpcfillImage, DeckData, deckSite, DefaultOrder, isArchidektDeckUrl, isMoxfieldDeckUrl, isValidOrderName, type OrderCard, packsToSkip, printsAt, replaceDeckCards, type ScryfallCard, switchPrintings, updateDeckCards, type UploadedGame, withDecks } from "./model.js";
+import { changePrinting, chooseMpcfillImage, DeckData, deckSite, DefaultOrder, isArchidektDeckUrl, isMoxfieldDeckUrl, isSorceryDeckUrl, isValidOrderName, type OrderCard, packsToSkip, printsAt, replaceDeckCards, type ScryfallCard, switchPrintings, updateDeckCards, type UploadedGame, withDecks } from "./model.js";
 
 function card(id: string, deck: string): OrderCard {
     return { id, deck, board: 'mainboard', name: id, quantity: 1, isToken: false, excluded: false };
@@ -46,6 +46,15 @@ test('isArchidektDeckUrl accepts deck links with and without protocol or www', (
 test('deckSite names the site a deck is imported from', () => {
     assert.equal(deckSite('https://moxfield.com/decks/L8IJ1yboeU6dqoNqE-78Tw'), 'Moxfield');
     assert.equal(deckSite('https://archidekt.com/decks/17558445'), 'Archidekt');
+    assert.equal(deckSite('https://sorcerytcg.com/decks/cmk48tpsx1q270afmnko5eaew'), 'sorcerytcg.com');
+});
+
+test('isSorceryDeckUrl accepts deck links of sorcerytcg.com and of curiosa.io before it', () => {
+    assert.ok(isSorceryDeckUrl('https://sorcerytcg.com/decks/cmk48tpsx1q270afmnko5eaew'));
+    assert.ok(isSorceryDeckUrl('curiosa.io/decks/cmk48tpsx1q270afmnko5eaew/view'));
+    assert.ok(isSorceryDeckUrl('https://www.curiosa.io/decks/cmk48tpsx1q270afmnko5eaew'));
+    assert.ok(!isSorceryDeckUrl('https://sorcerytcg.com/cards/arid_desert'));
+    assert.ok(!isSorceryDeckUrl('https://moxfield.com/decks/cmk48tpsx1q270afmnko5eaew'));
 });
 
 test('isValidOrderName rejects names that are unsafe as file names', () => {

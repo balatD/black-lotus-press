@@ -5,6 +5,7 @@ import type { ArchidektDeck } from "../clients/archidekt.js";
 import type { MoxfieldDeck } from "../clients/moxfield.js";
 import { DeckData, PlaywrightChannel } from "../model.js";
 import { archidektToOrderCards, importDeck, toOrderCards, translatePrintings } from "./importDecks.js";
+import { searchTcgCards } from "./deckLists.js";
 
 const moxfield = JSON.parse(await fs.readFile(new URL('./fixtures/moxfield-deck.json', import.meta.url), 'utf-8')) as MoxfieldDeck;
 
@@ -168,4 +169,47 @@ test('importDeck in a language gives the cards their printings in it, so an upda
     assert.ok(cards.length > 0);
     assert.ok(cards.every(card => card.printing?.lang === 'fr' && card.imported?.printingId === card.printing.id));
     assert.deepEqual(notes, []);
+});
+
+test('importDeck takes a Sorcery deck with its avatar and the chosen boards in the printings it names, from the image folder of sorcerytcg.com', async t => {
+    const entry = (id: string, board: string, quantity: number, name: string, slug: string) => ({ id, board, quantity, card: { name }, printing: { slug } });
+    const decklist = [
+        entry('e1', 'Main', 1, 'Arid Desert', '002-arid_desert-b-s'), entry('e2', 'Maybeboard', 3, 'Namira Cheetah', '008-namira_cheetah-pd-s'),
+        entry('e3', 'Collection', 1, 'Detonate', '006-detonate-b-s'), entry('e4', 'Avatar', 1, 'Pathfinder', '001-pathfinder-b-s'),
+        entry('e5', 'Main', 3, 'Redmane Hyena', '006-redmane_hyena-b-f'), entry('e6', 'Main', 2, 'Lost Card', '009-lost_card-b-s')
+    ];
+    const files = ['001-pathfinder-b-s', '002-arid_desert-b-s', '001-arid_desert-b-s', '001-arid_desert-b-f', '006-redmane_hyena-b-s', '006-detonate-b-s', '008-namira_cheetah-pd-s'];
+    const folder = files.map(slug => `<div class="flip-entry" id="entry-drive-${slug}" tabindex="0" role="link"><div class="flip-entry-info"><a href="#"><div class="flip-entry-title">${slug}.png</div></a></div></div>`).join('');
+    const printing = (slug: string, finish = 'Standard') => ({ slug, meta: { finish } });
+    const catalog = [
+        { name: 'Arid Desert', printings: [printing('002-arid_desert-b-s'), printing('002-arid_desert-b-f', 'Foil'), printing('001-arid_desert-b-s'), printing('001-arid_desert-b-f', 'Foil'), printing('009-arid_desert-b-s')] },
+        { name: 'Redmane Hyena', printings: [printing('006-redmane_hyena-b-s'), printing('006-redmane_hyena-b-f', 'Foil')] }
+    ];
+    const asked: string[] = [];
+    t.mock.method(globalThis, 'fetch', async (url: string) => {
+        asked.push(url.replace(/\?.*/, ''));
+        if (url.startsWith('https://sorcerytcg.com/api/trpc/deck.get?input=')) {
+            assert.deepEqual(JSON.parse(decodeURIComponent(url.split('input=')[1]!)), { json: { id: 'cmk48tpsx1q270afmnko5eaew' } });
+            return Response.json({ result: { data: { json: { name: 'PR Nightmare', decklist } } } });
+        }
+        if (url.startsWith('https://drive.google.com/embeddedfolderview?id=')) return new Response(`<div class="flip-entries">${folder}</div>`);
+        if (url === 'https://api.sorcerytcg.com/api/cards') return Response.json(catalog);
+        return new Response('', { status: 404 });
+    });
+
+    const { name, cards, notes } = await importDeck({ url: 'https://curiosa.io/decks/cmk48tpsx1q270afmnko5eaew', data: [DeckData.MainBoard, DeckData.SideBoard] }, PlaywrightChannel.Chrome, undefined);
+
+    assert.equal(name, 'PR Nightmare');
+    assert.deepEqual(cards.map(card => [card.name, card.board, card.quantity, card.tcgCard?.id, card.imported?.moxfieldId]), [
+        ['Pathfinder', 'avatar', 1, '001-pathfinder-b-s', 'e4'],
+        ['Arid Desert', 'mainboard', 1, '002-arid_desert-b-s', 'e1'],
+        ['Redmane Hyena', 'mainboard', 3, '006-redmane_hyena-b-s', 'e5'],
+        ['Detonate', 'collection', 1, '006-detonate-b-s', 'e3']
+    ]);
+    assert.equal(cards[0]!.tcgCard?.image, 'https://drive.google.com/uc?export=download&id=drive-001-pathfinder-b-s');
+    assert.deepEqual(notes, ['Redmane Hyena 006-redmane_hyena-b-f has no image and prints as 006-redmane_hyena-b-s.', 'sorcerytcg.com has no image of Lost Card.']);
+
+    // The other printings leave out the foils and those without an image; the folder and the cards are loaded once.
+    assert.deepEqual((await searchTcgCards('sorcery', 'arid desert', 'en')).map(card => card.id), ['002-arid_desert-b-s', '001-arid_desert-b-s']);
+    assert.deepEqual(asked, ['https://sorcerytcg.com/api/trpc/deck.get', 'https://drive.google.com/embeddedfolderview', 'https://api.sorcerytcg.com/api/cards']);
 });

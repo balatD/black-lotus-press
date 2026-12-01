@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Sorcery: home printer orders take the link of a public deck of sorcerytcg.com or curiosa.io, with the avatar and the ticked spellbook and atlas, collection and maybeboard. The cards come in the printings the deck names, from the image folder sorcerytcg.com offers for them, and the card editor shows their other printings.
+
 ## 2.9.0
 
 New orders in a dialog, print settings to share as a code, and search, filters and NSFW images for MPC Autofill.

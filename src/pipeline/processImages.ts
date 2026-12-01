@@ -270,8 +270,8 @@ async function baseImage(source: FaceSource, tmpFile: string, profile: Processin
             return await upscale(await prepareCustomImage(await downloadDriveImage(source.id), profile.postProcessing, card), tmpFile, profile, signal);
         case 'tcg': {
             let image: Buffer = await fs.readFile(await cacheTcgImage(source.card.image));
-            // TCGdex scans have transparent rounded corners and are a little wider than the card; optcgapi.com images have such corners too.
-            if (source.card.tcg === 'pokemon' || source.card.tcg === 'onepiece') {
+            // TCGdex scans have transparent rounded corners and are a little wider than the card; optcgapi.com and Sorcery images have such corners too.
+            if (source.card.tcg === 'pokemon' || source.card.tcg === 'onepiece' || source.card.tcg === 'sorcery') {
                 const { width } = await sharp(image).metadata();
                 image = await sharp(await fixCorners(image, profile.postProcessing)).resize(width, Math.round(width * card.height / card.width), { fit: 'fill' }).png().toBuffer();
             }

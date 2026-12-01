@@ -88,7 +88,7 @@ export interface Api {
     searchTokens(name: string): Promise<ScryfallCard[]>;
     searchCards(name: string): Promise<ScryfallCard[]>;
     // The other artworks of a Yu-Gi-Oh card, or the printings of a Pokémon card in a language, by the card's name.
-    searchTcgCards(tcg: ListTcg, name: string, language: string): Promise<TcgCard[]>;
+    searchTcgCards(tcg: TcgCard['tcg'], name: string, language: string): Promise<TcgCard[]>;
     // The MPC Autofill images of a face of the card, NSFW ones too, in MPC Autofill's order.
     searchMpcfill(card: Pick<OrderCard, 'name' | 'printing' | 'isToken'>, face: 'front' | 'back'): Promise<MpcfillCard[]>;
     // Loads the Scryfall scans the comparison needs; the window asks for a few at a time to show the progress.

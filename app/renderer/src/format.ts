@@ -43,6 +43,7 @@ export function describeTcgCard(card: TcgCard) {
         case 'pokemon': return `TCGdex ${card.id} (${card.lang})`;
         case 'lorcana': return `Lorcast printing ${card.id}`;
         case 'onepiece': return `optcgapi.com artwork ${card.id}`;
+        case 'sorcery': return `Sorcery printing ${card.id}`;
     }
 }
 
@@ -57,6 +58,7 @@ export function describePrinting(card: OrderCard) {
 export function boardName(board: string) {
     const names: Record<string, string> = {
         commanders: 'Commander', companions: 'Companion', signatureSpells: 'Signature spell', mainboard: 'Main board', extra: 'Extra deck', sideboard: 'Sideboard',
+        avatar: 'Avatar', collection: 'Collection',
         maybeboard: 'Considering', tokens: 'Token', attractions: 'Attraction', contraptions: 'Contraption', stickers: 'Sticker', planes: 'Plane', schemes: 'Scheme'
     };
     return names[board] ?? board;

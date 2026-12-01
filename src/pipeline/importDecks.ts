@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { type ArchidektCard, type ArchidektCategory, type ArchidektDeck, getArchidektDeck } from "../clients/archidekt.js";
 import { getMoxfieldDetails, type MoxfieldBoard, type MoxfieldCardDetails, type MoxfieldDeck } from "../clients/moxfield.js";
 import { findPrintingInLanguage, findScryfallCards } from "../clients/scryfall.js";
-import { type DeckConfig, DeckData, deckSite, isArchidektDeckUrl, MAGIC_LANGUAGES, type OnProgress, type OrderCard, type PlaywrightChannel, type ScryfallCard, switchPrintings } from "../model.js";
+import { importSorceryDeck } from "./deckLists.js";
+import { type DeckConfig, DeckData, deckSite, isArchidektDeckUrl, isSorceryDeckUrl, MAGIC_LANGUAGES, type OnProgress, type OrderCard, type PlaywrightChannel, type ScryfallCard, switchPrintings } from "../model.js";
 
 type CardSource = Pick<MoxfieldCardDetails, 'id' | 'name' | 'set' | 'scryfall_id' | 'isToken'>;
 type DeckEntry = { board: string, quantity: number, source: CardSource, foil: boolean };
@@ -66,6 +67,7 @@ function toImportedCard(deck: DeckConfig, { board, quantity, source, foil }: Dec
 // In the language, the cards take their printings in it where Scryfall has them, and the notes name the others.
 export async function importDeck(deck: DeckConfig, channel: PlaywrightChannel, language: string | undefined, onProgress?: OnProgress, signal?: AbortSignal)
     : Promise<{ name: string, cards: OrderCard[], notes: string[] }> {
+    if (isSorceryDeckUrl(deck.url)) return await importSorceryDeck(deck, onProgress, signal);
     const { name, cards } = await importDeckCards(deck, channel, onProgress, signal);
     if (!language) return { name, cards, notes: [] };
     const { printings, notes } = await translatePrintings(cards, language, onProgress, signal);

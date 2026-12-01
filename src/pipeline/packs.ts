@@ -89,7 +89,7 @@ export function cardBackFace(order: Pick<Order, 'cardBack' | 'adjustments' | 'sh
     return adjustedFace(`cardback-${order.cardBack}`, { type: 'cardback', driveId: order.cardBack }, combineAdjustments(order.adjustments, undefined), order.shop);
 }
 
-const TCG_FILE_PREFIXES: Record<TcgCard['tcg'], string> = { yugioh: 'ygo', pokemon: 'ptcg', lorcana: 'lorcana', onepiece: 'op' };
+const TCG_FILE_PREFIXES: Record<TcgCard['tcg'], string> = { yugioh: 'ygo', pokemon: 'ptcg', lorcana: 'lorcana', onepiece: 'op', sorcery: 'sorcery' };
 
 // Undefined when the card has neither a printing nor an own image, i.e. it cannot be printed.
 export function cardFaces(card: OrderCard, order: Pick<Order, 'cardBack' | 'adjustments' | 'shop'>): { front: Face, back: Face } | undefined {

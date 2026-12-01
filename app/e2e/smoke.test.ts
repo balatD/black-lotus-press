@@ -1032,6 +1032,64 @@ test('Lorcana orders take a pasted deck list, with the cards from Lorcast', asyn
     await window.getByRole('button', { name: /^test/ }).waitFor();
 });
 
+test('Sorcery orders take a deck link with the avatar and the ticked boards, the images from the image folder of sorcerytcg.com', async () => {
+    // Like the images of the folder: transparent rounded corners.
+    const image = await sharp({ create: { width: 380, height: 531, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+        .composite([{ input: Buffer.from('<svg width="380" height="531"><rect width="380" height="531" rx="18" fill="#b5643a"/></svg>') }]).png().toBuffer();
+    const entry = (id: string, board: string, quantity: number, name: string, slug: string) => ({ id, board, quantity, card: { name }, printing: { slug } });
+    const decklist = [entry('e1', 'Avatar', 1, 'Pathfinder', '001-pathfinder-b-s'), entry('e2', 'Main', 3, 'Arid Desert', '002-arid_desert-b-s'),
+        entry('e3', 'Collection', 1, 'Detonate', '006-detonate-b-s'), entry('e4', 'Maybeboard', 2, 'Namira Cheetah', '008-namira_cheetah-pd-s')];
+    const slugs = ['001-pathfinder-b-s', '002-arid_desert-b-s', '001-arid_desert-b-s', '006-detonate-b-s', '008-namira_cheetah-pd-s'];
+    const folder = slugs.map(slug => `<div class="flip-entry" id="entry-${slug}"><div class="flip-entry-title">${slug}.png</div></div>`).join('');
+    const catalog = [{ name: 'Arid Desert', printings: ['002-arid_desert-b-s', '001-arid_desert-b-s'].map(slug => ({ slug, meta: { finish: 'Standard' } })) }];
+    await app.evaluate(({ }, { png, decklist, folder, catalog }) => {
+        const real = globalThis.fetch;
+        globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+            const url = String(input);
+            if (url.startsWith('https://sorcerytcg.com/api/trpc/deck.get')) return Response.json({ result: { data: { json: { name: 'PR Nightmare', decklist } } } });
+            if (url.startsWith('https://drive.google.com/embeddedfolderview')) return new Response(folder);
+            if (url === 'https://api.sorcerytcg.com/api/cards') return Response.json(catalog);
+            if (url.startsWith('https://drive.google.com/uc?export=download&id=0')) return new Response(Buffer.from(png, 'base64'), { headers: { 'content-type': 'image/png' } });
+            return real(input, init);
+        }) as typeof fetch;
+    }, { png: image.toString('base64'), decklist, folder, catalog });
+    await window.getByRole('button', { name: 'Switch print shop' }).click();
+    await chooseShop('Home printer');
+
+    await window.getByRole('button', { name: 'New order' }).click();
+    await window.getByRole('button', { name: /^Sorcery/ }).click();
+    await window.getByPlaceholder('Order name').fill('realm');
+    await window.getByRole('button', { name: 'Create order' }).click();
+    await window.getByRole('heading', { name: 'Decks' }).waitFor();
+    await window.getByPlaceholder('https://sorcerytcg.com/decks/…').fill('https://curiosa.io/decks/cmk48tpsx1q270afmnko5eaew');
+    assert.deepEqual(await window.locator('.new-deck .boards label').allInnerTexts(), ['Spellbook and atlas', 'Collection', 'Maybeboard']);
+    assert.deepEqual(await Promise.all((await window.locator('.new-deck .boards input').all()).map(box => box.isChecked())), [true, true, false]);
+    await window.getByRole('button', { name: 'Add and import' }).click();
+    await window.locator('.deck').getByText('5 cards').waitFor();
+    await window.locator('.deck').getByText('PR Nightmare').waitFor();
+
+    await window.getByRole('button', { name: 'Next: Cards' }).click();
+    await window.getByRole('button', { name: 'List', exact: true }).click();
+    await window.locator('.card-row', { hasText: 'Pathfinder' }).getByText('Avatar').waitFor();
+    await window.locator('.card-row', { hasText: 'Detonate' }).getByText('Collection').waitFor();
+    assert.equal(await window.getByText('Namira Cheetah').count(), 0);
+    await window.locator('.card-row', { hasText: 'Arid Desert' }).locator('.card-name').click();
+    const editor = window.locator('.card-editor');
+    await editor.getByRole('heading', { name: 'Arid Desert' }).waitFor();
+    await editor.locator('.printing', { hasText: '001-arid_desert-b-s' }).waitFor();
+    assert.equal(await editor.locator('.printing').count(), 2);
+    await window.keyboard.press('Escape');
+    await editor.waitFor({ state: 'detached' });
+
+    await window.getByRole('tab', { name: 'Print' }).click();
+    await window.getByRole('button', { name: 'Process images', exact: true }).click();
+    await window.getByText('All images are ready').waitFor({ timeout: 60000 });
+
+    await window.getByRole('button', { name: 'Switch print shop' }).click();
+    await chooseShop('meinspiel.de');
+    await window.getByRole('button', { name: /^test/ }).waitFor();
+});
+
 test('a new order gets its card game and language in its dialog, and a cancelled one leaves nothing behind', async () => {
     await window.getByRole('button', { name: 'Switch print shop' }).click();
     await chooseShop('Home printer');

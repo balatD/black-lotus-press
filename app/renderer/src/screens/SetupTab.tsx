@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CircleStop, Download, Images, Layers, Plus, RectangleVertical, RefreshCw, SlidersHorizontal, Trash } from "lucide-react";
-import { CARD_SIZE_PRESETS, type CardSize, cardSize, type DeckConfig, DeckData, DEFAULT_HOME_PRINT, deckSite, isArchidektDeckUrl, isDeckUrl, type ListTcg, MAGIC_LANGUAGES, MAX_CARD_SIZE, MIN_CARD_SIZE, type Order, type OrderCard, POKEMON_LANGUAGES, type ProcessingProfile, replaceDeckCards, switchPrintings, type Tcg, TCG_SOURCES, updateDeckCards, withDecks } from "../../../../src/model.js";
+import { CARD_SIZE_PRESETS, type CardSize, cardSize, type DeckConfig, DeckData, DEFAULT_HOME_PRINT, deckSite, isArchidektDeckUrl, isDeckUrl, isSorceryDeckUrl, type ListTcg, MAGIC_LANGUAGES, MAX_CARD_SIZE, MIN_CARD_SIZE, type Order, type OrderCard, POKEMON_LANGUAGES, type ProcessingProfile, replaceDeckCards, switchPrintings, type Tcg, TCG_SOURCES, updateDeckCards, withDecks } from "../../../../src/model.js";
 import { withFittingGrid } from "../../../../src/output/sheetLayout.js";
 import type { Task } from "../../../shared/api.js";
 import { api, errorMessage, wasStopped } from "../api.js";
@@ -31,6 +31,7 @@ const BOARDS: [DeckData, string][] = [
 ];
 
 const YGO_BOARDS: [DeckData, string][] = [[DeckData.MainBoard, 'Main deck'], [DeckData.Extra, 'Extra deck'], [DeckData.SideBoard, 'Side deck']];
+const SORCERY_BOARDS: [DeckData, string][] = [[DeckData.MainBoard, 'Spellbook and atlas'], [DeckData.SideBoard, 'Collection'], [DeckData.Considering, 'Maybeboard']];
 
 const NEW_DECK_BOARDS = [DeckData.MainBoard, DeckData.SideBoard, DeckData.Tokens];
 const ARCHIDEKT_BOARDS = [DeckData.MainBoard, DeckData.SideBoard, DeckData.Tokens, DeckData.Considering];
@@ -82,16 +83,17 @@ export function SetupTab({ order, profiles, update, onEditProfile }: Props) {
         <div className="form">
             {order.tcg === 'other' && <CardSizeSection order={order} onChange={onChange}/>}
             {order.tcg !== 'other' && <section>
-                <h2><Layers/>{order.tcg === 'magic' ? 'Decks' : 'Deck lists'}</h2>
+                <h2><Layers/>{order.tcg === 'magic' || order.tcg === 'sorcery' ? 'Decks' : 'Deck lists'}</h2>
                 <p className="muted">
                     {order.tcg === 'magic' ? order.decks.length === 0
                             ? 'Paste the link of a Moxfield deck that is public or unlisted, or of an Archidekt deck visible without logging in, tick the boards to print and click Add and import.'
                             : 'Update brings the deck\'s changes from Moxfield or Archidekt and keeps your edits. Changing the address or the boards of a deck removes its cards, so it gets imported again.'
+                        : order.tcg === 'sorcery' ? 'Paste the link of a public deck of sorcerytcg.com or curiosa.io, tick the boards to print and click Add and import. The avatar always comes along; the cards come in the printings the deck names, from the image folder of sorcerytcg.com.'
                         : order.tcg === 'yugioh' ? 'Paste a .ydk file or a ydke:// link, as EDOPro, Dueling Nexus and YGOPRODeck export decks. The cards come from YGOPRODeck in the artwork the list names.'
                         : order.tcg === 'lorcana' ? 'Paste the deck list Dreamborn or Inkdecks exports, with lines like "4 Elsa - Snow Queen". The cards come from Lorcast, each in its first printing.'
                         : order.tcg === 'onepiece' ? 'Paste the deck list OPTCGSim or Limitless exports, with lines like "4xOP01-016", the leader included. The cards come from optcgapi.com in their regular artwork.'
                         : 'Paste the deck list Pokémon TCG Live or Limitless exports, with lines like "4 Charizard ex OBF 125". The cards come from TCGdex.'}
-                    {order.tcg !== 'magic' && ' Update brings the changes of the list and keeps your edits.'}
+                    {order.tcg !== 'magic' && ` Update brings the changes of the ${order.tcg === 'sorcery' ? 'deck' : 'list'} and keeps your edits.`}
                 </p>
                 {order.tcg === 'pokemon' && (
                     <div className="field">
@@ -117,8 +119,8 @@ export function SetupTab({ order, profiles, update, onEditProfile }: Props) {
                         onRemove={() => setDecks(order.decks.filter((_, i) => i !== index))}
                     />
                 ))}
-                {order.tcg === 'magic'
-                    ? <NewDeck existing={order.decks} running={running !== undefined} onAdd={(url, data) => addDeck({ url, data })}/>
+                {order.tcg === 'magic' || order.tcg === 'sorcery'
+                    ? <NewDeck tcg={order.tcg} existing={order.decks} running={running !== undefined} onAdd={(url, data) => addDeck({ url, data })}/>
                     : <NewDeckList tcg={order.tcg} running={running !== undefined} onAdd={(list, data) => addDeck(newDeckList(order, list, data))}/>}
             </section>}
 
@@ -330,7 +332,7 @@ function DeckRow({ deck, order, running, importNow, cardCount, onChange, onImpor
     const importing = running?.kind === 'import' && running.deck === deck.url ? running : undefined;
     const progress = useProgress(importing !== undefined);
     const isList = deck.list !== undefined;
-    const valid = isList ? list.trim() !== '' : isDeckUrl(url);
+    const valid = isList ? list.trim() !== '' : isGameDeckUrl(order.tcg, url);
     const site = isList ? 'the list' : deckSite(deck.url);
     const archidekt = isArchidektDeckUrl(deck.url);
     // StrictMode runs the effect twice in development, which would start a second import.
@@ -399,7 +401,7 @@ function DeckRow({ deck, order, running, importNow, cardCount, onChange, onImpor
                     ? <button className="quiet" onClick={() => void api.stopTask(importing.id)}><CircleStop/>Cancel</button>
                     : <button className="quiet danger" onClick={remove}><Trash/>Remove</button>}
             </div>
-            {importing && <ProgressBar progress={progress} label={isList ? `Looking up the cards on ${TCG_SOURCES[order.tcg as ListTcg]}` : archidekt ? 'Loading the deck from Archidekt' : 'Loading the deck from Moxfield in a browser window'}/>}
+            {importing && <ProgressBar progress={progress} label={isList ? `Looking up the cards on ${TCG_SOURCES[order.tcg as ListTcg]}` : archidekt || order.tcg === 'sorcery' ? `Loading the deck from ${site}` : 'Loading the deck from Moxfield in a browser window'}/>}
             {error && <span className="status error">{error}</span>}
             {result && <span className="status">{result}</span>}
             {notes.map(note => <span key={note} className="warning">{note}</span>)}
@@ -414,7 +416,7 @@ function DeckRow({ deck, order, running, importNow, cardCount, onChange, onImpor
 }
 
 function boardsOf(tcg: Tcg, url: string): [DeckData, string][] {
-    return tcg === 'yugioh' ? YGO_BOARDS : tcg !== 'magic' ? [] : BOARDS.filter(([board]) => !isArchidektDeckUrl(url) || ARCHIDEKT_BOARDS.includes(board));
+    return tcg === 'yugioh' ? YGO_BOARDS : tcg === 'sorcery' ? SORCERY_BOARDS : tcg !== 'magic' ? [] : BOARDS.filter(([board]) => !isArchidektDeckUrl(url) || ARCHIDEKT_BOARDS.includes(board));
 }
 
 function Boards({ boards, data, onChange }: { boards: [DeckData, string][], data: DeckData[], onChange(data: DeckData[]): void }) {
@@ -435,15 +437,19 @@ function Boards({ boards, data, onChange }: { boards: [DeckData, string][], data
     );
 }
 
+function isGameDeckUrl(tcg: Tcg, url: string) {
+    return tcg === 'sorcery' ? isSorceryDeckUrl(url) : isDeckUrl(url);
+}
+
 // The boards come first: the deck imports right away, and changing its boards later removes its cards.
-function NewDeck({ existing, running, onAdd }: { existing: DeckConfig[], running: boolean, onAdd(url: string, data: DeckData[]): void }) {
+function NewDeck({ tcg, existing, running, onAdd }: { tcg: 'magic' | 'sorcery', existing: DeckConfig[], running: boolean, onAdd(url: string, data: DeckData[]): void }) {
     const [url, setUrl] = useState('');
     const [data, setData] = useState(NEW_DECK_BOARDS);
     const duplicate = existing.some(deck => deck.url === url);
-    const boards = boardsOf('magic', url);
-    // An Archidekt deck lacks some of the boards of a Moxfield deck.
+    const boards = boardsOf(tcg, url);
+    // An Archidekt or Sorcery deck lacks some of the boards of a Moxfield deck.
     const chosen = data.filter(board => boards.some(([offered]) => offered === board));
-    const valid = isDeckUrl(url) && !duplicate && chosen.length > 0;
+    const valid = isGameDeckUrl(tcg, url) && !duplicate && chosen.length > 0;
 
     function add() {
         if (!valid) return;
@@ -454,12 +460,12 @@ function NewDeck({ existing, running, onAdd }: { existing: DeckConfig[], running
     return (
         <div className="new-deck" data-guide="deck">
             <div className="row">
-                <input className="grow" placeholder="https://moxfield.com/decks/… or https://archidekt.com/decks/…" value={url} spellCheck={false}
+                <input className="grow" placeholder={tcg === 'sorcery' ? 'https://sorcerytcg.com/decks/…' : 'https://moxfield.com/decks/… or https://archidekt.com/decks/…'} value={url} spellCheck={false}
                        aria-invalid={url !== '' && !valid} onChange={e => setUrl(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()}/>
                 <button className={existing.length === 0 ? 'primary' : ''} disabled={!valid} onClick={add}><Plus/>{running ? 'Add deck' : 'Add and import'}</button>
                 {duplicate && <span className="status error">This deck is already in the order.</span>}
             </div>
-            {isDeckUrl(url) && <Boards boards={boards} data={chosen} onChange={setData}/>}
+            {isGameDeckUrl(tcg, url) && <Boards boards={boards} data={chosen} onChange={setData}/>}
         </div>
     );
 }

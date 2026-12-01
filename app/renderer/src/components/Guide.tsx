@@ -33,10 +33,11 @@ export function orderStep(order: Order, tab: 'Setup' | 'Cards' | 'Print', import
         if (importing) {
             return { number: 2, target: 'importing', text: order.tcg === 'magic'
                 ? 'The app loads the deck and looks up its cards. A Moxfield deck opens in a browser window, which closes by itself.'
-                : 'The app looks up the cards of the list.' };
+                : order.tcg === 'sorcery' ? 'The app loads the deck and looks up its card images.' : 'The app looks up the cards of the list.' };
         }
         return { number: 2, target: 'deck', text: order.tcg === 'magic'
             ? 'Paste the link of a Moxfield or Archidekt deck, tick the boards to print and click Add and import.'
+            : order.tcg === 'sorcery' ? 'Paste the link of a sorcerytcg.com deck, tick the boards to print and click Add and import.'
             : 'Paste the deck list and click Add and import.' };
     }
     if (tab === 'Setup') {

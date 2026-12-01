@@ -22,6 +22,7 @@ const GAMES: Record<Tcg, string> = {
     pokemon: 'Deck lists of Pokémon TCG Live and Limitless',
     lorcana: 'Deck lists of Dreamborn and Inkdecks',
     onepiece: 'Deck lists of OPTCGSim and Limitless',
+    sorcery: 'Deck links of sorcerytcg.com, formerly Curiosa',
     other: 'Your own images, in a card size of their own'
 };
 

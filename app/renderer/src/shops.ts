@@ -10,9 +10,9 @@ export const SHOPS: Record<Shop, { name: string, logo: string, offer: string }> 
 };
 
 // The images go through the app's cache, as YGOPRODeck asks for its images not to be loaded from its server every time.
-// optcgapi.com has one size only.
+// optcgapi.com and the Sorcery image folder have one size only.
 export function tcgPreview(card: TcgCard, small = false) {
-    const url = !small || card.tcg === 'onepiece' ? card.image
+    const url = !small || card.tcg === 'onepiece' || card.tcg === 'sorcery' ? card.image
         : card.tcg === 'pokemon' ? card.image.replace(/\/high\.png$/, '/low.png')
         : card.tcg === 'lorcana' ? card.image.replace('/digital/large/', '/digital/small/')
         : card.image.replace('/images/cards/', '/images/cards_small/');

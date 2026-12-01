@@ -189,13 +189,13 @@ export interface ImportedState {
 export type Shop = 'meinspiel' | 'printerstudio' | 'home';
 
 // Other cards print from own images, in a size of their own.
-export type Tcg = 'magic' | 'yugioh' | 'pokemon' | 'lorcana' | 'onepiece' | 'other';
+export type Tcg = 'magic' | 'yugioh' | 'pokemon' | 'lorcana' | 'onepiece' | 'sorcery' | 'other';
 
-export const TCG_NAMES: Record<Tcg, string> = { magic: 'Magic', yugioh: 'Yu-Gi-Oh', pokemon: 'Pokémon', lorcana: 'Lorcana', onepiece: 'One Piece', other: 'Other cards' };
+export const TCG_NAMES: Record<Tcg, string> = { magic: 'Magic', yugioh: 'Yu-Gi-Oh', pokemon: 'Pokémon', lorcana: 'Lorcana', onepiece: 'One Piece', sorcery: 'Sorcery', other: 'Other cards' };
 
-// Where the cards of a pasted deck list come from.
-export type ListTcg = Exclude<Tcg, 'magic' | 'other'>;
-export const TCG_SOURCES: Record<ListTcg, string> = { yugioh: 'YGOPRODeck', pokemon: 'TCGdex', lorcana: 'Lorcast', onepiece: 'optcgapi.com' };
+// The games of pasted deck lists; Sorcery decks come from links.
+export type ListTcg = Exclude<Tcg, 'magic' | 'sorcery' | 'other'>;
+export const TCG_SOURCES: Record<TcgCard['tcg'], string> = { yugioh: 'YGOPRODeck', pokemon: 'TCGdex', lorcana: 'Lorcast', onepiece: 'optcgapi.com', sorcery: 'sorcerytcg.com' };
 
 export interface CardSize { width: number, height: number }
 
@@ -206,6 +206,7 @@ export const CARD_SIZES: Record<Tcg, CardSize> = {
     pokemon: { width: 63, height: 88 },
     lorcana: { width: 63, height: 88 },
     onepiece: { width: 63, height: 88 },
+    sorcery: { width: 63, height: 88 },
     other: { width: 63, height: 88 }
 };
 
@@ -239,12 +240,14 @@ export const MAGIC_LANGUAGES: [code: string, name: string][] = [
 ];
 
 // A Yu-Gi-Oh artwork from YGOPRODeck, its id the passcode of the artwork, a Pokémon card from TCGdex, its id like "sv03-125",
-// a Lorcana printing from Lorcast, its id like "crd_a6f3…", or a One Piece card from optcgapi.com, its id like "OP01-001_p1" for a parallel art.
+// a Lorcana printing from Lorcast, its id like "crd_a6f3…", a One Piece card from optcgapi.com, its id like "OP01-001_p1" for a parallel art,
+// or a Sorcery printing from the image folder of sorcerytcg.com, its id like "002-arid_desert-b-s".
 export type TcgCard =
     | { tcg: 'yugioh', id: number, image: string }
     | { tcg: 'pokemon', id: string, lang: string, image: string }
     | { tcg: 'lorcana', id: string, image: string }
-    | { tcg: 'onepiece', id: string, image: string };
+    | { tcg: 'onepiece', id: string, image: string }
+    | { tcg: 'sorcery', id: string, image: string };
 
 export function tcgCardKey(card: TcgCard) {
     return card.tcg === 'pokemon' ? `${card.lang}-${card.id}` : String(card.id);
@@ -403,12 +406,22 @@ export function isArchidektDeckUrl(value: string) {
     }
 }
 
+// The deck builder of sorcerytcg.com was curiosa.io before, whose links lead there.
+export function isSorceryDeckUrl(value: string) {
+    try {
+        const url = new URL(value.startsWith('http') ? value : `https://${value}`);
+        return ['sorcerytcg.com', 'www.sorcerytcg.com', 'curiosa.io', 'www.curiosa.io'].includes(url.host) && /^\/decks\/\w+/.test(url.pathname);
+    } catch {
+        return false;
+    }
+}
+
 export function isDeckUrl(value: string) {
     return isMoxfieldDeckUrl(value) || isArchidektDeckUrl(value);
 }
 
 export function deckSite(url: string) {
-    return isArchidektDeckUrl(url) ? 'Archidekt' : 'Moxfield';
+    return isSorceryDeckUrl(url) ? 'sorcerytcg.com' : isArchidektDeckUrl(url) ? 'Archidekt' : 'Moxfield';
 }
 
 // Order names become file and folder names.
