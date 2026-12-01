@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2.10.0
+
+Sorcery: Contested Realm decks to print at home.
 
 - Sorcery: home printer orders take the link of a public deck of sorcerytcg.com or curiosa.io, with the avatar and the ticked spellbook and atlas, collection and maybeboard. The cards come in the printings the deck names, from the image folder sorcerytcg.com offers for them, and the card editor shows their other printings.
 
