@@ -73,14 +73,14 @@
                 <li>
                     <strong>macOS:</strong> open the DMG and drag the app into Applications. macOS then refuses to open it and says it "is damaged" or that Apple "could not verify" it. The app is fine; it is only not signed with an Apple certificate. Run this once in Terminal, which is in <em>Applications → Utilities</em>:
                     <div class="command"><code>xattr -cr "/Applications/Black Lotus Press.app"</code><button type="button" class="copy" data-copy='xattr -cr "/Applications/Black Lotus Press.app"'>Copy</button></div>
-                    It removes the "downloaded from the internet" mark from the app, then it opens normally. Run it again after installing an update.
+                    It removes the "downloaded from the internet" mark from the app, then it opens normally. Run it again after installing a downloaded version by hand; updates the app installs itself need no second run.
                 </li>
                 <li><strong>Windows:</strong> when SmartScreen shows "Windows protected your PC", click <em>More info</em> and then <em>Run anyway</em>.</li>
                 <li><strong>Linux:</strong> run <code>chmod +x Black-Lotus-Press-linux-x86_64.AppImage</code> and start the file. See <a href="#troubleshooting">Troubleshooting</a> if it does not open.</li>
             </ul>
 
             <h3>Updates</h3>
-            <p>The app looks for a new version each time it starts. Installed with the Windows setup or as a Linux AppImage, it downloads the update in the background and installs it when you restart or quit; <em>Restart now</em> in the sidebar does it right away. On a Mac and with the portable Windows ZIP, the sidebar shows the new version with a <em>Download</em> button that leads to this website.</p>
+            <p>The app looks for a new version each time it starts. On a Mac, installed with the Windows setup or as a Linux AppImage, it downloads the update in the background and installs it when you restart or quit; <em>Restart now</em> in the sidebar does it right away. With the portable Windows ZIP, the sidebar shows the new version with a <em>Download</em> button that leads to this website, as it does on a Mac up to version 2.10.0: install the newest version from here once, and it updates itself from then on.</p>
         </section>
 
         <section id="first-start">
@@ -458,7 +458,7 @@
             <h3>macOS says the app is damaged or cannot be checked</h3>
             <p>Black Lotus Press is not signed with an Apple certificate, which costs a yearly fee. macOS blocks such apps when they come from the internet, with a message that the app "is damaged" or that Apple "could not verify" it. Move the app into Applications and run once in Terminal:</p>
             <div class="command"><code>xattr -cr "/Applications/Black Lotus Press.app"</code><button type="button" class="copy" data-copy='xattr -cr "/Applications/Black Lotus Press.app"'>Copy</button></div>
-            <p>Do it again after every update. When macOS only says it "could not verify" the app, <em>System Settings → Privacy &amp; Security → Open Anyway</em> works as well.</p>
+            <p>Do it again after installing a downloaded version by hand; updates the app installs itself need no second run. When macOS only says it "could not verify" the app, <em>System Settings → Privacy &amp; Security → Open Anyway</em> works as well.</p>
             <h3>printerstudio.de stops while uploading</h3>
             <p>The app uploads every image up to three times. When printerstudio.de still does not take one, or stops putting the images into their slots, the app stops with a message and closes the browser. Decks saved before are in your account. Check your internet connection and send the order again.</p>
 

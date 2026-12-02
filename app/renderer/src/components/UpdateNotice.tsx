@@ -4,7 +4,7 @@ import type { Update } from "../../../shared/api.js";
 import { api } from "../api.js";
 import { useTasks } from "../useTasks.js";
 
-// The website offers the download for this system, and on a Mac the step that opens the unsigned app.
+// The website offers the download for this system.
 const DOWNLOAD_URL = 'https://balatd.github.io/black-lotus-press/';
 
 export function UpdateNotice() {

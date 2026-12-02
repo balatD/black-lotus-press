@@ -8,11 +8,10 @@ const { autoUpdater } = electronUpdater;
 
 let update: Update | undefined;
 
-// Squirrel.Mac only installs updates of apps signed with an Apple certificate, and a portable ZIP of the
-// Windows app has no installer to run, so those only learn about the new version.
+// A portable ZIP of the Windows app has no installer to run, so it only learns about the new version.
 function installsItself() {
     if (process.platform === 'win32') return fs.existsSync(path.join(path.dirname(process.execPath), 'Uninstall Black Lotus Press.exe'));
-    return process.platform === 'linux' && process.env.APPIMAGE !== undefined;
+    return process.platform === 'darwin' || (process.platform === 'linux' && process.env.APPIMAGE !== undefined);
 }
 
 // Looks for a newer release on GitHub once per start; where it can, downloads it to install on quit or restart.
