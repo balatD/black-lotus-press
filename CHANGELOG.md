@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2.10.1
+
+The Mac app updates itself.
 
 - The Mac app updates itself like the Windows setup and the Linux AppImage: it downloads a new version in the background and installs it when you restart or quit. Up to 2.10.0 it only leads to the website, so install the next version from there once.
 
