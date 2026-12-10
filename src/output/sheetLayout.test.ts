@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CARD_SIZES, DEFAULT_HOME_PRINT, type HomePrint } from "../model.js";
-import { backSlots, cutPaths, fittingGrids, guidePath, sheetLayout, withFittingGrid } from "./sheetLayout.js";
+import { backSlots, cutPaths, fittingGrids, guidePath, offsetRoom, sheetLayout, withFittingGrid } from "./sheetLayout.js";
 
 test('sheetLayout centres a grid of 3 × 3 cards of 63 × 88 mm on A4', () => {
     const layout = sheetLayout({ ...DEFAULT_HOME_PRINT, guides: 'none' });
@@ -125,13 +125,37 @@ test('withFittingGrid keeps a grid that fits and takes the one with the most car
     assert.deepEqual(withFittingGrid({ ...DEFAULT_HOME_PRINT, paper: 'letter', bleed: 1 }), { ...DEFAULT_HOME_PRINT, paper: 'letter', bleed: 1, landscape: true, columns: 4, rows: 2 });
 });
 
-test('withFittingGrid keeps the offset small enough for the cards to stay on the paper', () => {
+test('withFittingGrid keeps the cards out of the margin printers leave blank, with at least 2 mm of their crop marks', () => {
+    // 3 × 3 on A4 leaves 10.5 mm beside the cards: the printer's 5 mm, 1 mm to the marks and the shortest mark of 2 mm leave 2.5 mm.
     const moved = withFittingGrid({ ...DEFAULT_HOME_PRINT, offsetX: -20, offsetY: 6 });
-    assert.deepEqual([moved.offsetX, moved.offsetY], [-10.5, 6]);
+    assert.deepEqual([moved.offsetX, moved.offsetY], [-2.5, 6]);
+    assert.deepEqual(offsetRoom(DEFAULT_HOME_PRINT), { top: 8.5, bottom: 8.5, left: 2.5, right: 2.5 });
+    assert.deepEqual(offsetRoom({ ...DEFAULT_HOME_PRINT, guides: 'cut-lines' }), { top: 11.5, bottom: 11.5, left: 5.5, right: 5.5 }, 'without crop marks only the printer\'s margin counts');
 
-    // 3 × 3 on Letter leaves 7.7 mm above and below the cards.
+    // 3 × 3 on Letter leaves 7.7 mm above and below the cards, where the marks of 4 mm already reach into the margin unmoved.
     const letter = withFittingGrid({ ...DEFAULT_HOME_PRINT, offsetY: 12, paper: 'letter' });
-    assert.equal(Math.round(letter.offsetY! * 100) / 100, 7.7);
+    assert.equal(letter.offsetY, 2);
+});
+
+test('sheetLayout keeps the offsets from the top and bottom edges blank, except for a cutter, whose marks must print', () => {
+    assert.deepEqual(sheetLayout(DEFAULT_HOME_PRINT).printable, { x: 0, y: 0, width: 210, height: 297 });
+    assert.deepEqual(sheetLayout({ ...DEFAULT_HOME_PRINT, edgeTop: 8, edgeBottom: 6 }).printable, { x: 0, y: 8, width: 210, height: 283 });
+    assert.deepEqual(sheetLayout({ ...silhouette, edgeTop: 8, edgeBottom: 6 }).printable, { x: 0, y: 0, width: 210, height: 297 });
+    // The cards stay out of an offset wider than the printer's 5 mm when they move towards it: 16.5 - 8 - 1 - 2 mm up, the sides as before.
+    assert.deepEqual(offsetRoom({ ...DEFAULT_HOME_PRINT, edgeTop: 8 }), { top: 5.5, bottom: 8.5, left: 2.5, right: 2.5 });
+    assert.equal(withFittingGrid({ ...DEFAULT_HOME_PRINT, edgeTop: 8, offsetY: -20 }).offsetY, -5.5);
+});
+
+test('sheetLayout shortens the crop marks the offset pushes towards the edge, so they end where printers stop printing', () => {
+    const layout = sheetLayout({ ...DEFAULT_HOME_PRINT, offsetX: -2.5, offsetY: 8.5 });
+    const [top, bottom] = layout.guides;
+    const [left, right] = layout.guides.slice(8);
+
+    assert.deepEqual(top, { x1: 8, y1: 20, x2: 8, y2: 24 }, 'away from the edge the marks keep their 4 mm');
+    assert.deepEqual(bottom, { x1: 8, y1: 290, x2: 8, y2: 292 }, 'towards the bottom edge they end 5 mm above it');
+    assert.deepEqual(left, { x1: 5, y1: 25, x2: 7, y2: 25 }, 'towards the left edge they end 5 mm from it');
+    assert.deepEqual(right, { x1: 198, y1: 25, x2: 202, y2: 25 });
+    assert.deepEqual(sheetLayout({ ...DEFAULT_HOME_PRINT, offsetX: -20 }).slots[0]!.x, 8, 'an offset beyond the room moves the cards as far as it goes');
 });
 
 test('sheetLayout and fittingGrids lay out Yu-Gi-Oh cards at their 59 × 86 mm, 3 × 3 on A4', () => {
@@ -139,7 +163,7 @@ test('sheetLayout and fittingGrids lay out Yu-Gi-Oh cards at their 59 × 86 mm, 
 
     assert.deepEqual(layout.slots[0], { x: 16.5, y: 19.5, width: 59, height: 86 });
     assert.deepEqual(fittingGrids({ paper: 'a4', gap: 0, bleed: 3 }, CARD_SIZES.yugioh)[0], { landscape: false, columns: 3, rows: 3 });
-    assert.deepEqual(withFittingGrid({ ...DEFAULT_HOME_PRINT, offsetY: 30 }, CARD_SIZES.yugioh).offsetY, 19.5);
+    assert.deepEqual(withFittingGrid({ ...DEFAULT_HOME_PRINT, offsetY: 30 }, CARD_SIZES.yugioh).offsetY, 11.5);
 });
 
 const silhouette = { ...DEFAULT_HOME_PRINT, cutter: 'silhouette' as const };

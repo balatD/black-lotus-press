@@ -5,6 +5,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, shell } f
 import type { Browser, BrowserContext } from "playwright";
 import { copyOrder, deleteOrder, exportOrder, importOrder, loadOrders, moveOrder, renameOrder, saveOrder } from "../../src/config/orderConfigManager.js";
 import { deleteProcessingProfile, loadProcessingProfiles, renameProcessingProfile, saveProcessingProfile } from "../../src/config/processingProfileManager.js";
+import { loadPrintDefault, savePrintDefault } from "../../src/config/printDefaultManager.js";
 import { orderDir } from "../../src/config/paths.js";
 import { downloadDriveImage } from "../../src/clients/googleDrive.js";
 import { mpcfillFileNames, searchCardbacks } from "../../src/clients/mpcfill.js";
@@ -222,6 +223,8 @@ export function registerApi(window: BrowserWindow) {
                 await fs.rm(file, { force: true });
             }
         },
+        loadPrintDefault,
+        savePrintDefault,
         async exportOrder(order, withImages) {
             assertIdle(order.name);
             const result = await dialog.showSaveDialog(window, {

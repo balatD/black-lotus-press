@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Plus } from "lucide-react";
-import type { Order, ProcessingProfile, Shop } from "../../../src/model.js";
+import { cardSize, DEFAULT_HOME_PRINT, type Order, type ProcessingProfile, type Shop } from "../../../src/model.js";
+import { withFittingGrid } from "../../../src/output/sheetLayout.js";
 import { api, errorMessage } from "./api.js";
 import { Rail } from "./components/Rail.js";
 import { NewOrder } from "./components/NewOrder.js";
@@ -91,9 +92,15 @@ export function App() {
         return window.confirm('Leave the processing profile without saving your changes?');
     }
 
+    // An order new to the home printer starts with the saved print settings, laid out for its cards.
+    async function withPrintDefault(order: Order): Promise<Order> {
+        const saved = await api.loadPrintDefault();
+        return saved ? { ...order, homePrint: withFittingGrid({ ...(order.homePrint ?? DEFAULT_HOME_PRINT), ...saved }, cardSize(order)) } : order;
+    }
+
     async function createOrder(order: Order) {
         if (!mayLeave()) return;
-        await api.saveOrder(order);
+        await api.saveOrder(order.shop === 'home' ? await withPrintDefault(order) : order);
         await reload();
         setView({ type: 'order', name: order.name });
     }
@@ -108,10 +115,11 @@ export function App() {
     // Afterwards the app goes to the order's new shop, where it opens.
     async function sendToShop(order: Order, target: Shop, copyName?: string) {
         await flushSaves();
+        const sent = target === 'home' && !order.homePrint ? await withPrintDefault(order) : order;
         if (copyName === undefined) {
-            await api.moveOrder(order, target);
+            await api.moveOrder(sent, target);
         } else {
-            await api.copyOrder(order, target, copyName);
+            await api.copyOrder(sent, target, copyName);
         }
         await reload();
         setShop(target);

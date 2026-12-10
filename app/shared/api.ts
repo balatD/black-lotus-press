@@ -1,4 +1,4 @@
-import type { DeckConfig, GpuStats, ListTcg, MpcfillImage, Order, OrderCard, PlaywrightChannel, ProcessingProfile, ProgressEvent, ScryfallCard, Shop, TcgCard, UploadedGame } from "../../src/model.js";
+import type { DeckConfig, GpuStats, ListTcg, MpcfillImage, Order, OrderCard, PlaywrightChannel, PrintDefault, ProcessingProfile, ProgressEvent, ScryfallCard, Shop, TcgCard, UploadedGame } from "../../src/model.js";
 import type { MpcfillCard } from "../../src/clients/mpcfill.js";
 import type { Recognition } from "../../src/mpcfill/recognise.js";
 
@@ -50,6 +50,9 @@ export interface Api {
     saveCutFile(order: Order): Promise<string | undefined>;
     // Opens the system's print dialog for the pages of a home order; false when the dialog was cancelled.
     printHome(order: Order): Promise<boolean>;
+    // The print settings new home printer orders start with; undefined until saved.
+    loadPrintDefault(): Promise<PrintDefault | undefined>;
+    savePrintDefault(settings: PrintDefault): Promise<void>;
     // Asks where to save the order for another computer; the path, or undefined when the dialog was cancelled.
     exportOrder(order: Order, withImages: boolean): Promise<string | undefined>;
     // Asks for an exported order and adds it under a free name; undefined when the dialog was cancelled.
@@ -110,7 +113,7 @@ export interface Api {
 
 export const API_METHODS = [
     'listProfiles', 'saveProfile', 'renameProfile', 'deleteProfile', 'installUpscayl', 'listUpscaylModels', 'chooseFolder',
-    'listOrders', 'saveOrder', 'deleteOrder', 'moveOrder', 'copyOrder', 'renameOrder', 'listCardbacks', 'previewCardBack', 'saveMpcfillXml', 'saveHomePdf', 'saveCutFile', 'printHome', 'exportOrder', 'importOrder', 'openOrderFolder',
+    'listOrders', 'saveOrder', 'deleteOrder', 'moveOrder', 'copyOrder', 'renameOrder', 'listCardbacks', 'previewCardBack', 'saveMpcfillXml', 'saveHomePdf', 'saveCutFile', 'printHome', 'loadPrintDefault', 'savePrintDefault', 'exportOrder', 'importOrder', 'openOrderFolder',
     'importDeck', 'importDeckList', 'translatePrintings', 'processImages', 'reprocessImages', 'processCard', 'uploadPacks', 'sendToPrinterstudio', 'pickMpcfillImages', 'listTasks', 'showShopBrowser', 'stopTask',
     'imageStatus', 'gpuStats', 'searchPrintings', 'searchTokens', 'searchCards', 'searchTcgCards', 'searchMpcfill', 'loadPrintingScans', 'recogniseMpcfill', 'pickCustomImage', 'pickCardImages', 'copyText', 'updateStatus', 'installUpdate'
 ] as const satisfies readonly (keyof Api)[];

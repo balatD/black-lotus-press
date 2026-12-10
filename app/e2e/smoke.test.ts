@@ -550,10 +550,19 @@ test('home printer orders lay the fronts out on pages, ask for tokens to fill th
     await down.fill('4');
     for (let attempt = 0; attempt < 20 && Math.abs(await slotTop() - moved) > 0.01; attempt++) await window.waitForTimeout(100);
     assert.ok(Math.abs(await slotTop() - moved) <= 0.01, 'the cards moved down by 4 mm');
-    // 2 × 2 cards leave 60.5 mm above and below them on A4.
+    // 2 × 2 cards leave 60.5 mm above and below them on A4, of which the printer's 5 mm and the shortest crop mark of 2 mm stay free.
     await down.fill('400');
-    for (let attempt = 0; attempt < 20 && await down.inputValue() !== '60.5'; attempt++) await window.waitForTimeout(100);
-    assert.equal(await down.inputValue(), '60.5');
+    for (let attempt = 0; attempt < 20 && await down.inputValue() !== '53.5'; attempt++) await window.waitForTimeout(100);
+    assert.equal(await down.inputValue(), '53.5');
+    await window.getByText(/They move up to 53\.5 mm up, 53\.5 mm down and 35 mm to the sides/).waitFor();
+
+    // Nothing shows within 8 mm of the top edge and 6 mm of the bottom edge, which keeps the moved cards and their marks further up as well.
+    await window.getByLabel('Offset from the top edge').fill('8');
+    await window.getByLabel('Offset from the bottom edge').fill('6');
+    const clipPath = () => window.locator('.home-printed').evaluate(element => element.style.clipPath);
+    for (let attempt = 0; attempt < 20 && !/ 2\.02/.test(await clipPath()); attempt++) await window.waitForTimeout(100);
+    assert.match(await clipPath(), /^inset\(2\.69\d*% 0(px)? 2\.02\d*%( 0(px)?)?\)$/, '8 and 6 of 297 mm, nothing at the sides');
+    assert.equal(await down.inputValue(), '52.5');
 
     await window.getByRole('button', { name: /pdf deck/ }).click();
     await window.getByRole('tab', { name: 'Print' }).click();
@@ -626,6 +635,40 @@ test('the page layout of a home printer order goes as a code to another order, w
     assert.equal(await field.inputValue(), '');
 
     await app.evaluate(({ clipboard }, text) => clipboard.writeText(text), clipboard);
+    await window.getByRole('button', { name: 'Switch print shop' }).click();
+    await chooseShop('meinspiel.de');
+    await window.getByRole('button', { name: /^test/ }).waitFor();
+});
+
+test('the print settings of a home printer order are saved as the default, which new home orders start with and other orders take over', async () => {
+    await window.getByRole('button', { name: 'Switch print shop' }).click();
+    await chooseShop('Home printer');
+    await window.getByRole('button', { name: /home deck/ }).click();
+    await window.getByRole('tab', { name: 'Print' }).click();
+    const cardGuides = window.getByLabel('Card guides', { exact: true });
+    await cardGuides.selectOption({ label: 'At the corners of every card' });
+    await window.getByRole('button', { name: 'Save as default' }).click();
+    await window.getByText('Saved as the default for new orders.').waitFor();
+    assert.ok(await window.getByRole('button', { name: 'Use default' }).isDisabled(), 'these are the default settings');
+
+    await window.getByRole('button', { name: /pdf deck/ }).click();
+    await window.getByRole('tab', { name: 'Print' }).click();
+    assert.equal(await cardGuides.inputValue(), 'full');
+    await window.getByRole('button', { name: 'Use default' }).click();
+    await window.getByText('Took over the default settings.').waitFor();
+    assert.equal(await cardGuides.inputValue(), 'corners');
+    assert.equal(await window.getByLabel('Move the cards down').inputValue(), '52.5', 'the moved cards suit the printer, so they come along');
+    assert.equal(await window.getByLabel('Offset from the top edge').inputValue(), '8');
+
+    await window.getByRole('button', { name: 'New order' }).click();
+    await window.getByPlaceholder('Order name').fill('default deck');
+    await window.getByRole('button', { name: 'Create order' }).click();
+    await window.getByRole('heading', { name: 'default deck' }).waitFor();
+    const { homePrint } = JSON.parse(await fs.readFile(path.join(root, 'config', 'orders', 'default deck.json'), 'utf-8'));
+    assert.deepEqual([homePrint.cardGuides, homePrint.columns, homePrint.rows, homePrint.offsetY, homePrint.edgeTop, homePrint.edgeBottom, homePrint.copies], ['corners', 2, 2, 52.5, 8, 6, 1]);
+
+    // The orders the later tests create start with the app's own settings.
+    await fs.rm(path.join(root, 'config', 'print-default.json'));
     await window.getByRole('button', { name: 'Switch print shop' }).click();
     await chooseShop('meinspiel.de');
     await window.getByRole('button', { name: /^test/ }).waitFor();
@@ -754,6 +797,12 @@ test('a card added in the app can be removed from the order, an imported card on
     await editor.getByRole('button', { name: 'Remove from the order' }).click();
     await editor.waitFor({ state: 'detached' });
     assert.deepEqual(await window.locator('.card-row .card-name .name').allTextContents(), ['Card a']);
+
+    // The editor of the removed card is closed for good, so another card opens it again.
+    await window.locator('.card-row', { hasText: 'Card a' }).locator('.card-name').click();
+    await editor.getByRole('heading', { name: 'Card a' }).waitFor();
+    await window.keyboard.press('Escape');
+    await editor.waitFor({ state: 'detached' });
 });
 
 test('a card is added from Scryfall to an order without cards and opens in the card editor with its printings', async () => {

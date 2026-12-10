@@ -530,6 +530,7 @@ progress:indeterminate::-webkit-progress-bar { background: transparent; }
 .home-settings { display: flex; flex-direction: column; gap: 0.75rem; }
 .home-preview { display: flex; flex-direction: column; gap: 0.75rem; padding: 1.25rem; border-radius: var(--radius); background: var(--halftone), #232323; }
 .home-page { position: relative; width: min(100%, 34rem); margin: 0 auto; background: #ffffff; box-shadow: 0 6px 18px rgb(0 0 0 / 0.45); }
+.home-printed { position: absolute; inset: 0; }
 .home-slot { position: absolute; overflow: hidden; }
 .home-slot img { position: absolute; max-width: none; object-fit: cover; }
 .home-slot.blank { outline: 1px dashed #9a9a9a; outline-offset: -1px; }

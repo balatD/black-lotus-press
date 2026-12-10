@@ -122,6 +122,20 @@ test('writeHomePdf and homePrintHtml draw the guides in the colour, width and st
     assert.match(await homePrintHtml(dotted), /stroke-dasharray="0 1\.5" stroke-linecap="round"/);
 });
 
+test('writeHomePdf and homePrintHtml cut everything off at the offsets from the top and bottom edges, the guides included', async () => {
+    const target = order([card('island', 9)], { guides: 'cut-lines', edgeTop: 8, edgeBottom: 6 });
+    await processImages(target);
+    const file = path.join(dir, 'home.pdf');
+
+    await writeHomePdf(target, file);
+
+    // The clip comes first, so the cards, the guides and the marks are all drawn inside it: the whole width of A4, 6 mm up from its bottom edge.
+    const operators = await pageOperators(file);
+    const [, x, y, width, height] = operators.match(/^q\n([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) re\nW\nn/) ?? [];
+    assert.deepEqual([x, y, width, height].map(value => Math.round(Number(value) * 25.4 / 72 * 10) / 10), [0, 6, 210, 283]);
+    assert.match(await homePrintHtml(target), /clip-path: inset\(8mm 0 6mm 0\)/);
+});
+
 test('writeHomePdf asks for the images to be processed first', async () => {
     await assert.rejects(writeHomePdf(order([card('island', 2)]), path.join(dir, 'home.pdf')), /Process the images first/);
 });

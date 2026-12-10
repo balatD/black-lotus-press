@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Print at home: *Offset from the top edge* and *from the bottom edge* keep a strip at the top and bottom of the paper blank. Nothing prints in it: the cards, page guides, card guides and crop marks are all cut off there, in the preview, *Print…* and *Save PDF* alike; the sides print as before. The offsets go with the default settings, not with the settings code.
+- Print at home: *Save as default* keeps the print settings of an order for all new home printer orders, which start with them, as do orders moved or copied to the home printer. *Use default* takes them into an order made before. The default keeps everything but the copies and the cards to print, the offsets from the edges and the moved cards and backs too.
+- Print at home: moved cards no longer lose their crop marks at the paper's edge. The cards stay 5 mm from the edge, where most printers stop printing, and the crop marks on the side they move to get shorter, down to 2 mm, instead of running off the page. The hint below *Move the cards right* says how far they can move.
+- The card editor opens again after *Remove from the order*: until now no card opened it until you switched tabs.
+
 ## 2.10.1
 
 The Mac app updates itself.

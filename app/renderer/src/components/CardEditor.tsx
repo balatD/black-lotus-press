@@ -73,13 +73,22 @@ export function CardEditor({ order, update, ids, start, tab: startTab, face: sta
         dialog.current?.focus();
     }, []);
 
+    // A card that leaves the order, removed here or merged into another entry, takes the dialog away without a close event,
+    // which would leave the editor open to its parent and keep any other card from opening it.
+    const gone = card === undefined;
+    useEffect(() => {
+        if (gone) onClose();
+    }, [gone]);
+
     if (!card) return null;
 
     const artworks = order.tcg === 'yugioh' || order.tcg === 'onepiece';
     // Other cards are their own images.
     const tabs: [Tab, string][] = order.tcg === 'magic' ? TABS : order.tcg === 'other' ? [['own', 'Own image']] : [['printings', artworks ? 'Artworks' : 'Printings'], ['own', 'Own image']];
     const backToImage = order.tcg === 'magic' ? 'Use Scryfall again' : artworks ? 'Use the artwork again' : 'Use the printing again';
-    const index = ids.indexOf(card.id);
+    // Without the cards that left the order since the editor opened, which Previous and Next would step onto.
+    const steps = ids.filter(other => order.cards.some(c => c.id === other));
+    const index = steps.indexOf(card.id);
     const activeTab = order.tcg === 'other' ? 'own' : tab === 'mpcfill' && !card.printing ? 'printings' : tab;
     const hasBack = (card.printing !== undefined && faceImageUris(card.printing, 'back') !== undefined) || card.customImage?.back !== undefined || card.mpcfill?.back !== undefined;
     const current = currentCandidate(card, order, face);
@@ -196,7 +205,7 @@ export function CardEditor({ order, update, ids, start, tab: startTab, face: sta
             setComparing(!comparing);
         } else if (event.key === 'PageUp' || event.key === 'PageDown') {
             event.preventDefault();
-            open(ids[index + (event.key === 'PageUp' ? -1 : 1)]);
+            open(steps[index + (event.key === 'PageUp' ? -1 : 1)]);
         }
     }
 
@@ -241,9 +250,9 @@ export function CardEditor({ order, update, ids, start, tab: startTab, face: sta
                     <span className="meta">{count(card.quantity, 'copy', 'copies')} · {describePrinting(card)} · {deckName}, {boardName(card.board)}</span>
                 </div>
                 <div className="row">
-                    {index >= 0 && <span className="meta">Card {index + 1} of {ids.length}</span>}
-                    <button className="quiet" aria-label="Previous card" disabled={index <= 0} onClick={() => open(ids[index - 1])}><ChevronLeft/></button>
-                    <button className="quiet" aria-label="Next card" disabled={index < 0 || index >= ids.length - 1} onClick={() => open(ids[index + 1])}><ChevronRight/></button>
+                    {index >= 0 && <span className="meta">Card {index + 1} of {steps.length}</span>}
+                    <button className="quiet" aria-label="Previous card" disabled={index <= 0} onClick={() => open(steps[index - 1])}><ChevronLeft/></button>
+                    <button className="quiet" aria-label="Next card" disabled={index < 0 || index >= steps.length - 1} onClick={() => open(steps[index + 1])}><ChevronRight/></button>
                     <button className="quiet" onClick={() => dialog.current?.close()}><X/>Close</button>
                 </div>
             </header>

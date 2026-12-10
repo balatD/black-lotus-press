@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { clip, endPath, LineCapStyle, PDFDocument, type PDFImage, popGraphicsState, pushGraphicsState, rectangle, rgb } from "pdf-lib";
+import { clip, endPath, LineCapStyle, PDFDocument, type PDFImage, type PDFPage, popGraphicsState, pushGraphicsState, rectangle, rgb } from "pdf-lib";
 import { cardSize, DEFAULT_HOME_PRINT, type Order } from "../model.js";
 import { buildPacks, type Slot } from "../pipeline/packs.js";
 import { cardsDir } from "../config/paths.js";
@@ -55,8 +55,11 @@ export async function writeHomePdf(order: Order, outputPath: string) {
     };
 
     const backs = backSlots(layout, settings);
-    const addPage = async (slots: Slot[], boxes: typeof backs, side: 'front' | 'back') => {
+    const { printable } = layout;
+    // Everything on the page, guides and marks included, is cut off at the offsets from the top and bottom edges.
+    const addPage = async (slots: Slot[], boxes: typeof backs, side: 'front' | 'back', drawOver?: (page: PDFPage) => void) => {
         const page = doc.addPage([pt(layout.width), pt(layout.height)]);
+        page.pushOperators(pushGraphicsState(), rectangle(pt(printable.x), bottom(printable.y, printable.height), pt(printable.width), pt(printable.height)), clip(), endPath());
         for (const [index, slot] of slots.entries()) {
             if (slot.cardId === undefined) continue;
             const box = boxes[index]!;
@@ -67,17 +70,19 @@ export async function writeHomePdf(order: Order, outputPath: string) {
             });
             page.pushOperators(popGraphicsState());
         }
-        return page;
+        drawOver?.(page);
+        page.pushOperators(popGraphicsState());
     };
 
     for (let copy = 0; copy < settings.copies; copy++) {
         for (const slots of pages) {
-            const page = await addPage(slots, layout.slots, 'front');
-            const guides = guidePath(layout, slots.map(slot => slot.cardId !== undefined));
-            if (guides) page.drawSvgPath(guides, guide);
-            for (const mark of layout.marks) {
-                page.drawRectangle({ x: pt(mark.x), y: bottom(mark.y, mark.height), width: pt(mark.width), height: pt(mark.height), color: rgb(0, 0, 0) });
-            }
+            await addPage(slots, layout.slots, 'front', page => {
+                const guides = guidePath(layout, slots.map(slot => slot.cardId !== undefined));
+                if (guides) page.drawSvgPath(guides, guide);
+                for (const mark of layout.marks) {
+                    page.drawRectangle({ x: pt(mark.x), y: bottom(mark.y, mark.height), width: pt(mark.width), height: pt(mark.height), color: rgb(0, 0, 0) });
+                }
+            });
             // The cuts follow the fronts, so the backs have no guides.
             if (settings.sides === 'both') await addPage(slots, backs, 'back');
         }
@@ -117,7 +122,7 @@ export async function homePrintHtml(order: Order): Promise<string> {
 <style>
 @page { size: ${layout.width}mm ${layout.height}mm; margin: 0; }
 html, body { margin: 0; }
-section { position: relative; width: ${layout.width}mm; height: ${layout.height}mm; overflow: hidden; }
+section { position: relative; width: ${layout.width}mm; height: ${layout.height}mm; overflow: hidden; clip-path: inset(${layout.printable.y}mm 0 ${layout.height - layout.printable.y - layout.printable.height}mm 0); }
 section + section { break-before: page; }
 section > div { position: absolute; overflow: hidden; }
 img { position: absolute; }

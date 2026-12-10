@@ -10,6 +10,8 @@ type CardSize = { width: number, height: number };
 export const IMAGE_BLEED_MM = 3;
 // Home printers leave about this much of the paper's edge blank.
 const MARGIN_MM = 5;
+// Crop marks that moved cards push towards the paper's edge get shorter, down to this.
+const SHORTEST_MARK_MM = 2;
 const POINTS_PER_MM = 72 / 25.4;
 // Magenta shows on black, white and coloured card borders alike, where grey vanishes on dark ones.
 export const GUIDE_COLORS: Record<GuideColor, { name: string, value: string }> = {
@@ -44,6 +46,8 @@ export interface SheetLayout {
     stroke: Stroke;
     // The registration marks of a cutter, filled black.
     marks: Box[];
+    // Between the offsets from the top and bottom edges; everything printed is cut off outside it.
+    printable: Box;
 }
 
 type Cutter = Partial<Pick<HomePrint, 'cutter' | 'regInset' | 'regLength' | 'regThickness'>>;
@@ -96,7 +100,7 @@ function fits(grid: Grid, card: CardSize) {
 }
 
 type Guides = Pick<HomePrint, 'guides' | 'cardGuides' | 'cardGuideCorners' | 'cardGuideLength' | 'cardGuidePlacement'
-    | 'guideColor' | 'guideWidth' | 'guideStyle' | 'markLength' | 'markOffset' | 'offsetX' | 'offsetY'>;
+    | 'guideColor' | 'guideWidth' | 'guideStyle' | 'markLength' | 'markOffset' | 'offsetX' | 'offsetY' | 'edgeTop' | 'edgeBottom'>;
 
 // The cut line of every slot's card, all around, as an SVG path in millimetres.
 export function cutPaths(layout: SheetLayout, settings: Pick<HomePrint, 'bleed' | 'cutCorners'>): string[] {
@@ -137,14 +141,50 @@ function free(spans: [number, number][], end: number): [number, number][] {
         .filter(([from, to]) => to - from > 0.001);
 }
 
+type Room = Grid & Pick<HomePrint, 'guides' | 'markLength' | 'markOffset' | 'edgeTop' | 'edgeBottom'>;
+export interface Sides { top: number, bottom: number, left: number, right: number }
+
+// Where printing stops at each edge: the margin printers leave blank, or the offset from the top or bottom edge where it is wider.
+export function blankMargins(settings: Pick<HomePrint, 'edgeTop' | 'edgeBottom'>): Sides {
+    return { top: Math.max(MARGIN_MM, settings.edgeTop ?? 0), bottom: Math.max(MARGIN_MM, settings.edgeBottom ?? 0), left: MARGIN_MM, right: MARGIN_MM };
+}
+
+// How far the cards may move from the middle towards each edge: they stay out of the margin where printing stops, and so do their
+// crop marks, which get shorter on the side the cards come close to, but not below the shortest.
+export function offsetRoom(settings: Room, card: CardSize = CARD_SIZES.magic): Sides {
+    const page = pageSize(settings);
+    const grid = gridSize(settings, card);
+    const margins = blankMargins(settings);
+    const room = (space: number, margin: number) => {
+        const cards = space - margin;
+        if (settings.guides !== 'crop-marks') return Math.max(0, cards);
+        const shortest = Math.min(SHORTEST_MARK_MM, settings.markLength);
+        // Marks that already reach into the margin unmoved may keep their end there while they shorten.
+        const marks = Math.max(settings.markLength - shortest, cards - settings.markOffset - shortest);
+        return Math.max(0, Math.min(cards, marks));
+    };
+    const [sideways, upright] = [(page.width - grid.width) / 2, (page.height - grid.height) / 2];
+    return { top: room(upright, margins.top), bottom: room(upright, margins.bottom), left: room(sideways, margins.left), right: room(sideways, margins.right) };
+}
+
+function withinRoom(settings: Room & Pick<HomePrint, 'offsetX' | 'offsetY'>, card: CardSize) {
+    const room = offsetRoom(settings, card);
+    const within = (offset: number | undefined, back: number, forth: number) => Math.min(forth, Math.max(-back, offset ?? 0));
+    return { x: within(settings.offsetX, room.left, room.right), y: within(settings.offsetY, room.top, room.bottom) };
+}
+
 export function sheetLayout(settings: Grid & Guides, card: CardSize = CARD_SIZES.magic): SheetLayout {
     const { columns, rows, gap, bleed, markLength, markOffset } = settings;
     const page = pageSize(settings);
     const grid = gridSize(settings, card);
     // The cutter finds the cards by the marks printed with them, so the cards stay in the middle, where the cut file has them.
     const cutter = cutterArea(settings, page);
-    const left = (page.width - grid.width) / 2 + (cutter ? 0 : settings.offsetX ?? 0);
-    const top = (page.height - grid.height) / 2 + (cutter ? 0 : settings.offsetY ?? 0);
+    const offset = cutter ? { x: 0, y: 0 } : withinRoom(settings, card);
+    // The marks of a cutter must print, so its pages have no offsets from the edges.
+    const edgeTop = cutter ? 0 : Math.max(0, settings.edgeTop ?? 0);
+    const edgeBottom = cutter ? 0 : Math.max(0, settings.edgeBottom ?? 0);
+    const left = (page.width - grid.width) / 2 + offset.x;
+    const top = (page.height - grid.height) / 2 + offset.y;
     const width = card.width + 2 * bleed;
     const height = card.height + 2 * bleed;
 
@@ -170,15 +210,19 @@ export function sheetLayout(settings: Grid & Guides, card: CardSize = CARD_SIZES
                 : free(spans, end);
     const rowSpans = slots.filter((_, index) => index % columns === 0).map(slot => [slot.y, slot.y + slot.height] as [number, number]);
     const columnSpans = slots.slice(0, columns).map(slot => [slot.x, slot.x + slot.width] as [number, number]);
+    // A crop mark the offset pushes towards the paper's edge ends where printers stop printing, or where it ended unmoved if that is further out.
+    const end = markOffset + markLength;
+    const margins = blankMargins(cutter ? {} : settings);
+    const reach = (space: number, push: number, margin: number) => Math.min(end, Math.max(space - margin, end - push));
     // Page guides near the marks could mislead the cutter's sensor.
     const guides: Line[] = settings.guides === 'none' || cutter ? [] : settings.guides === 'crop-marks' ? [
         ...cutsX.flatMap(x => [
-            { x1: x, y1: top - markOffset - markLength, x2: x, y2: top - markOffset },
-            { x1: x, y1: bottom + markOffset, x2: x, y2: bottom + markOffset + markLength }
+            { x1: x, y1: top - reach(top, -offset.y, margins.top), x2: x, y2: top - markOffset },
+            { x1: x, y1: bottom + markOffset, x2: x, y2: bottom + reach(page.height - bottom, offset.y, margins.bottom) }
         ]),
         ...cutsY.flatMap(y => [
-            { x1: left - markOffset - markLength, y1: y, x2: left - markOffset, y2: y },
-            { x1: right + markOffset, y1: y, x2: right + markOffset + markLength, y2: y }
+            { x1: left - reach(left, -offset.x, margins.left), y1: y, x2: left - markOffset, y2: y },
+            { x1: right + markOffset, y1: y, x2: right + reach(page.width - right, offset.x, margins.right), y2: y }
         ])
     ] : [
         ...cutsX.flatMap(x => along(rowSpans, page.height).map(([y1, y2]) => ({ x1: x, y1, x2: x, y2 }))),
@@ -194,7 +238,8 @@ export function sheetLayout(settings: Grid & Guides, card: CardSize = CARD_SIZES
         radius, settings.cardGuides === 'corners' ? settings.cardGuideLength : undefined
     ));
 
-    return { ...page, slots, guides, cardGuides, stroke, marks: cutter?.marks ?? [] };
+    const printable = { x: 0, y: edgeTop, width: page.width, height: page.height - edgeTop - edgeBottom };
+    return { ...page, slots, guides, cardGuides, stroke, marks: cutter?.marks ?? [], printable };
 }
 
 // The slots of the page of backs, where each lands behind its front once the paper is turned over: turned on the long edge of a
@@ -219,12 +264,10 @@ export function fittingGrids(settings: Pick<HomePrint, 'paper' | 'gap' | 'bleed'
     return grids.sort((a, b) => b.columns * b.rows - a.columns * a.rows);
 }
 
-// Also keeps the offset small enough for the cards to stay on the paper.
+// Also keeps the offset within its room, so the cards and their crop marks stay where printers print.
 export function withFittingGrid(settings: HomePrint, card: CardSize = CARD_SIZES.magic): HomePrint {
     const fitting = fits(settings, card) ? settings : { ...settings, ...(fittingGrids(settings, card)[0] ?? { landscape: false, columns: 1, rows: 1 }) };
     if (fitting.offsetX === undefined && fitting.offsetY === undefined) return fitting;
-    const page = pageSize(fitting);
-    const grid = gridSize(fitting, card);
-    const within = (offset: number | undefined, room: number) => Math.min(room, Math.max(-room, offset ?? 0));
-    return { ...fitting, offsetX: within(fitting.offsetX, (page.width - grid.width) / 2), offsetY: within(fitting.offsetY, (page.height - grid.height) / 2) };
+    const offset = withinRoom(fitting, card);
+    return { ...fitting, offsetX: offset.x, offsetY: offset.y };
 }

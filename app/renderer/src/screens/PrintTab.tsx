@@ -1,6 +1,6 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
-import { AppWindow, ArrowLeft, Check, ChevronLeft, ChevronRight, CircleStop, CloudUpload, Copy, ExternalLink, FileCode, FileDown, FlipHorizontal2, FolderOpen, Gauge, Image as ImageIcon, ListPlus, Maximize2, Package, Printer, RectangleVertical, RotateCw, Scissors, Sun, Thermometer, WandSparkles, X, ZoomIn, ZoomOut } from "lucide-react";
-import { cardSize, DEFAULT_ADJUSTMENTS, DEFAULT_HOME_PRINT, type GpuStats, type Handover, type HomePrint, type Order, type OrderCard, packsToSkip, type UploadedGame } from "../../../../src/model.js";
+import { AppWindow, ArchiveRestore, ArrowLeft, Check, ChevronLeft, ChevronRight, CircleStop, CloudUpload, Copy, ExternalLink, FileCode, FileDown, FlipHorizontal2, FolderOpen, Gauge, Image as ImageIcon, ListPlus, Maximize2, Package, Printer, RectangleVertical, RotateCw, Save, Scissors, Sun, Thermometer, WandSparkles, X, ZoomIn, ZoomOut } from "lucide-react";
+import { cardSize, DEFAULT_ADJUSTMENTS, DEFAULT_HOME_PRINT, type GpuStats, type Handover, type HomePrint, type Order, type OrderCard, packsToSkip, printDefault, type PrintDefault, type UploadedGame } from "../../../../src/model.js";
 import {
     BLANK_FACE,
     buildPacks,
@@ -15,7 +15,7 @@ import {
     packsFingerprint,
     type Slot
 } from "../../../../src/pipeline/packs.js";
-import { backSlots, fittingGrids, GUIDE_COLORS, guidePath, IMAGE_BLEED_MM, PAPERS, sheetLayout, withFittingGrid } from "../../../../src/output/sheetLayout.js";
+import { backSlots, blankMargins, fittingGrids, GUIDE_COLORS, guidePath, IMAGE_BLEED_MM, offsetRoom, PAPERS, sheetLayout, withFittingGrid } from "../../../../src/output/sheetLayout.js";
 import { printSettingsCode, readPrintSettingsCode, type SharedPrintSettings } from "../../../../src/output/settingsCode.js";
 import { adjustmentFilter, percent } from "../adjust.js";
 import { AdjustmentSliders } from "../components/AdjustmentSliders.js";
@@ -375,10 +375,14 @@ const BLEEDS = [0, 0.5, 1, 1.5, 2, 3];
 const GUIDE_WIDTHS = [0.25, 0.5, 1, 2];
 const MARK_LENGTHS = [2, 4, 6, 8];
 const MARK_OFFSETS = [0, 1, 2, 3];
+const MAX_EDGE = 25;
 const CARD_GUIDE_LENGTHS = [3, 6, 10];
 const REG_LENGTHS = [5, 10, 15, 20];
 const REG_THICKNESSES = [0.5, 1];
 const REG_INSETS = [10, 12.5, 15];
+
+// Rounded down, so the room is never more than there is.
+const millimetres = (value: number) => String(Math.floor(value * 10 + 1e-9) / 10);
 
 // A text field, so that a minus sign or a comma on its own can be typed; the value changes once it is a number.
 function Millimetres({ id, value, onChange }: { id: string, value: number, onChange(value: number): void }) {
@@ -410,6 +414,8 @@ function HomeSheet({ order, update, pages, cards, status }: {
     const tokens = fillingTokens(order);
     const decks = order.decks.filter(deck => order.cards.some(card => card.deck === deck.url));
     const grids = fittingGrids(settings, cardSize(order));
+    const room = offsetRoom(settings, cardSize(order));
+    const margins = blankMargins(settings);
     const gridKey = (grid: Pick<HomePrint, 'landscape' | 'columns' | 'rows'>) => `${grid.columns}x${grid.rows}${grid.landscape ? '-landscape' : ''}`;
     const set = (change: Partial<HomePrint>) => update(current => ({ ...current, homePrint: withFittingGrid({ ...(current.homePrint ?? DEFAULT_HOME_PRINT), ...change }, cardSize(current)) }));
 
@@ -418,6 +424,7 @@ function HomeSheet({ order, update, pages, cards, status }: {
             <div className="home-settings">
                 <h2><Printer/>Print settings</h2>
                 <SettingsCode settings={settings} onUse={set}/>
+                <DefaultSettings settings={settings} onUse={set}/>
                 <div className="field">
                     <label htmlFor="home-paper">Paper</label>
                     <select id="home-paper" value={settings.paper} onChange={e => set({ paper: e.target.value as HomePrint['paper'] })}>
@@ -574,7 +581,7 @@ function HomeSheet({ order, update, pages, cards, status }: {
                         <option value="none">None, the cards are cut by hand</option>
                         <option value="silhouette">Silhouette Cameo or Portrait, print and cut</option>
                     </select>
-                    {settings.cutter === 'silhouette' && <p className="hint">The pages get the three registration marks of Silhouette Studio, and the cards stay inside them. Page guides and moving the cards are left out: the cutter finds the cards by the marks.</p>}
+                    {settings.cutter === 'silhouette' && <p className="hint">The pages get the three registration marks of Silhouette Studio, and the cards stay inside them. Page guides, the offsets from the edges and moving the cards are left out: the cutter finds the cards by the marks.</p>}
                 </div>
                 {settings.cutter === 'silhouette' && <>
                     <div className="field">
@@ -606,13 +613,26 @@ function HomeSheet({ order, update, pages, cards, status }: {
                 </>}
                 {settings.cutter !== 'silhouette' && <>
                     <div className="field">
+                        <label htmlFor="home-edge-top">Offset from the top edge</label>
+                        <Millimetres id="home-edge-top" value={settings.edgeTop ?? 0} onChange={edgeTop => set({ edgeTop: Math.min(MAX_EDGE, Math.max(0, edgeTop)) })}/>
+                    </div>
+                    <div className="field">
+                        <label htmlFor="home-edge-bottom">Offset from the bottom edge</label>
+                        <Millimetres id="home-edge-bottom" value={settings.edgeBottom ?? 0} onChange={edgeBottom => set({ edgeBottom: Math.min(MAX_EDGE, Math.max(0, edgeBottom)) })}/>
+                        <p className="hint">Nothing prints closer to the top or bottom edge of the paper than this: the cards, page guides, card guides and crop marks are cut off there. The sides print as usual; 0 prints up to the edge.</p>
+                    </div>
+                    <div className="field">
                         <label htmlFor="home-offset-y">Move the cards down</label>
                         <Millimetres id="home-offset-y" value={settings.offsetY ?? 0} onChange={offsetY => set({ offsetY })}/>
                     </div>
                     <div className="field">
                         <label htmlFor="home-offset-x">Move the cards right</label>
                         <Millimetres id="home-offset-x" value={settings.offsetX ?? 0} onChange={offsetX => set({ offsetX })}/>
-                        <p className="hint">For a printer that pulls the paper in early or late: when the top row comes out cut off, move the cards down by as much as is missing. Negative numbers move them up or left.</p>
+                        <p className="hint">
+                            For a printer that pulls the paper in early or late: when the top row comes out cut off, move the cards down by as much as is missing. Negative numbers move them up or left.
+                            They move up to {millimetres(room.top)} mm up, {millimetres(room.bottom)} mm down and {millimetres(room.left)} mm to the sides, so they stay {millimetres(margins.top)} mm from the top,
+                            {' '}{millimetres(margins.bottom)} mm from the bottom and {millimetres(margins.left)} mm from the sides, where printing stops{settings.guides === 'crop-marks' ? '; the crop marks on that side get shorter, down to 2 mm' : ''}.
+                        </p>
                     </div>
                 </>}
             </div>
@@ -675,7 +695,50 @@ function SettingsCode({ settings, onUse }: { settings: HomePrint, onUse(shared: 
                 <button onClick={() => void copy()}><Copy/>Copy settings code</button>
             </div>
             {message && <p className={`hint${message.error ? ' error' : ''}`} role={message.error ? 'alert' : 'status'}>{message.text}</p>}
-            <p className="hint">The code carries the page layout of these settings to another order or to someone else, without the moved cards and backs, the copies and the cards to print.</p>
+            <p className="hint">The code carries the page layout of these settings to another order or to someone else, without the offsets from the edges, the moved cards and backs, the copies and the cards to print.</p>
+        </div>
+    );
+}
+
+// The print settings every new home printer order starts with, saved from these, and taken back into them.
+function DefaultSettings({ settings, onUse }: { settings: HomePrint, onUse(saved: PrintDefault): void }) {
+    // Null when none is saved yet.
+    const [saved, setSaved] = useState<PrintDefault | null>();
+    const [message, setMessage] = useState<{ text: string, error: boolean }>();
+    const current = printDefault(settings);
+    const same = saved && (Object.keys(current) as (keyof PrintDefault)[]).every(key => current[key] === saved[key]);
+
+    useEffect(() => {
+        api.loadPrintDefault().then(found => setSaved(found ?? null), e => setMessage({ text: errorMessage(e), error: true }));
+    }, []);
+
+    async function save() {
+        try {
+            await api.savePrintDefault(current);
+            setSaved(current);
+            setMessage({ text: 'Saved as the default for new orders.', error: false });
+        } catch (e) {
+            setMessage({ text: errorMessage(e), error: true });
+        }
+    }
+
+    function use() {
+        onUse(saved!);
+        setMessage({ text: 'Took over the default settings.', error: false });
+    }
+
+    return (
+        <div className="field">
+            <span className="muted">Default settings</span>
+            <div className="row">
+                <button disabled={same === true} onClick={() => void save()}><Save/>Save as default</button>
+                <button disabled={!saved || same === true} onClick={use}><ArchiveRestore/>Use default</button>
+            </div>
+            {message && <p className={`hint${message.error ? ' error' : ''}`} role={message.error ? 'alert' : 'status'}>{message.text}</p>}
+            <p className="hint">
+                {saved === null ? 'New home printer orders start with the app\'s settings until you save these as the default. ' : same ? 'These are the default settings, which new home printer orders start with. ' : 'New home printer orders start with the default settings. '}
+                The default keeps all but the copies and the cards to print, the offsets from the edges and the moved cards and backs too, which suit your printer.
+            </p>
         </div>
     );
 }
@@ -691,6 +754,8 @@ function HomePage({ settings, side, slots, cards, order, status }: {
 
     return (
         <div className="home-page" style={{ aspectRatio: `${layout.width} / ${layout.height}` }}>
+            {/* Cut off at the offsets from the top and bottom edges, while the paper stays whole. */}
+            <div className="home-printed" style={{ clipPath: `inset(${percent(layout.printable.y, layout.height)} 0 ${percent(layout.height - layout.printable.y - layout.printable.height, layout.height)} 0)` }}>
             {slots.map((slot, index) => {
                 const box = boxes[index]!;
                 const card = slot.cardId === undefined ? undefined : cards.get(slot.cardId);
@@ -715,6 +780,7 @@ function HomePage({ settings, side, slots, cards, order, status }: {
                     {layout.marks.map((mark, index) => <rect key={index} {...mark} fill="#000" stroke="none"/>)}
                 </svg>
             )}
+            </div>
         </div>
     );
 }

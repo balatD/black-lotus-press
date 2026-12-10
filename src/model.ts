@@ -301,6 +301,9 @@ export interface HomePrint {
     // Moves the cards right and down, for printers that pull the paper in early or late; orders saved before have none.
     offsetX?: number;
     offsetY?: number;
+    // Nothing prints closer to the top or bottom edge of the paper than these, guides and marks neither; orders saved before have none.
+    edgeTop?: number;
+    edgeBottom?: number;
     cards: 'all' | 'tokens' | { deck: string };
 }
 
@@ -310,6 +313,14 @@ export const DEFAULT_HOME_PRINT: HomePrint = {
     cutter: 'none', regInset: 10, regLength: 10, regThickness: 1, cutCorners: 'round',
     sides: 'fronts', flip: 'long', backOffsetX: 0, backOffsetY: 0, copies: 1, cards: 'all'
 };
+
+// The print settings new home printer orders start with, saved from one order for all: everything but the copies and the cards
+// to print, which belong to the order, the moved cards and backs included, which belong to the printer.
+export type PrintDefault = Omit<HomePrint, 'copies' | 'cards'>;
+
+export function printDefault({ copies: _, cards: __, ...settings }: HomePrint): PrintDefault {
+    return { ...settings, offsetX: settings.offsetX ?? 0, offsetY: settings.offsetY ?? 0, edgeTop: settings.edgeTop ?? 0, edgeBottom: settings.edgeBottom ?? 0 };
+}
 
 export interface Order {
     name: string;
