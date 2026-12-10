@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2.11.0
+
+Default print settings for new orders, blank strips at the top and bottom of pages printed at home, and a card editor that opens again after a card is removed.
 
 - Print at home: *Offset from the top edge* and *from the bottom edge* keep a strip at the top and bottom of the paper blank. Nothing prints in it: the cards, page guides, card guides and crop marks are all cut off there, in the preview, *Print…* and *Save PDF* alike; the sides print as before. The offsets go with the default settings, not with the settings code.
 - Print at home: *Save as default* keeps the print settings of an order for all new home printer orders, which start with them, as do orders moved or copied to the home printer. *Use default* takes them into an order made before. The default keeps everything but the copies and the cards to print, the offsets from the edges and the moved cards and backs too.
