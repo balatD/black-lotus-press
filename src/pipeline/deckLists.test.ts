@@ -1,7 +1,7 @@
 import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { type DeckConfig, DeckData } from "../model.js";
-import { importDeckList, parseLorcanaList, parseOnePieceList, parsePtcgl, parseYgoList, searchTcgCards } from "./deckLists.js";
+import { importDeckList, parseLorcanaList, parseMagicList, parseOnePieceList, parsePtcgl, parseYgoList, resolveDeckList, searchTcgCards } from "./deckLists.js";
 
 afterEach(() => mock.restoreAll());
 
@@ -173,4 +173,68 @@ test('importDeckList takes the regular artwork of each One Piece card from optcg
     assert.deepEqual(asked.map(url => url.replace('https://optcgapi.com/api', '')), ['/sets/card/OP01-001/', '/decks/card/ST01-001/', '/promos/card/P-999/']);
     assert.deepEqual(cards.map(c => [c.name, c.quantity, c.tcgCard?.id]), [['Roronoa Zoro', 1, 'OP01-001'], ['Monkey.D.Luffy', 4, 'ST01-001']]);
     assert.deepEqual(notes, ['optcgapi.com does not know P-999.']);
+});
+
+test('parseMagicList reads a Moxfield export with printings, foils and a sideboard heading, and adds up repeated cards', () => {
+    const list = ['1 Sol Ring (C21) 263', '1 Mana Drain (2X2) 64 *F*', '2 Lightning Bolt', '2x Lightning Bolt', '', 'SIDEBOARD:', '1 Pyroblast (ICE) 212 *E*', '1 Delver of Secrets /// Insectile Aberration'].join('\n');
+
+    assert.deepEqual(parseMagicList(list), {
+        entries: [
+            { quantity: 1, name: 'Sol Ring', set: 'c21', number: '263', foil: false, board: 'mainboard' },
+            { quantity: 1, name: 'Mana Drain', set: '2x2', number: '64', foil: true, board: 'mainboard' },
+            { quantity: 4, name: 'Lightning Bolt', foil: false, board: 'mainboard' },
+            { quantity: 1, name: 'Pyroblast', set: 'ice', number: '212', foil: true, board: 'sideboard' },
+            { quantity: 1, name: 'Delver of Secrets // Insectile Aberration', foil: false, board: 'sideboard' }
+        ],
+        unknown: []
+    });
+});
+
+test('parseMagicList reads the sections of an Arena export and skips its name and description', () => {
+    const list = ['About', 'Name Krenko', '', 'Commander', '1 Krenko, Mob Boss (DDT) 52', '', 'Companion', '1 Lurrus of the Dream-Den', '', 'Deck', '30 Mountain', '', 'Sideboard (2)', '2 Shock', '', 'Maybeboard', '1 Goblin Lackey', 'Tokens', '1 Goblin'].join('\n');
+
+    assert.deepEqual(parseMagicList(list).entries.map(entry => [entry.board, entry.quantity, entry.name]), [
+        ['commanders', 1, 'Krenko, Mob Boss'], ['companions', 1, 'Lurrus of the Dream-Den'], ['mainboard', 30, 'Mountain'],
+        ['sideboard', 2, 'Shock'], ['maybeboard', 1, 'Goblin Lackey'], ['tokens', 1, 'Goblin']
+    ]);
+});
+
+test('parseMagicList takes the cards after a blank line as the sideboard when the list has no headings, as MTGO exports it', () => {
+    const list = ['', '4 Lightning Bolt', '20 Mountain', '', '4 Pyroblast', '', '1 Smash to Smithereens'].join('\n');
+
+    assert.deepEqual(parseMagicList(list).entries.map(entry => [entry.board, entry.name]), [
+        ['mainboard', 'Lightning Bolt'], ['mainboard', 'Mountain'], ['sideboard', 'Pyroblast'], ['sideboard', 'Smash to Smithereens']
+    ]);
+});
+
+test('parseMagicList leaves out the categories and tags of an Archidekt export and comments, and a line without a count is one copy', () => {
+    const list = ['1x Sol Ring (c21) 263 [Ramp] ^Have,#37d67a^', '1 Arcane Signet #Ramp', '// Creatures', '# a comment', 'Llanowar Elves', '0 Nothing'].join('\n');
+
+    assert.deepEqual(parseMagicList(list), {
+        entries: [
+            { quantity: 1, name: 'Sol Ring', set: 'c21', number: '263', foil: false, board: 'mainboard' },
+            { quantity: 1, name: 'Arcane Signet', foil: false, board: 'mainboard' },
+            { quantity: 1, name: 'Llanowar Elves', foil: false, board: 'mainboard' }
+        ],
+        unknown: ['0 Nothing']
+    });
+});
+
+test('resolveDeckList finds the cards of a list on Scryfall, leaves out the maybeboard and names the lines and cards it could not use', async () => {
+    const json = (id: string, name: string, set: string, number: string) => ({
+        id, name, set, collector_number: number, lang: 'en', full_art: false, frame: '2015', type_line: 'Instant', layout: 'normal',
+        cmc: 1, mana_cost: '{R}', colors: ['R'], color_identity: ['R'], legalities: { modern: 'legal' }
+    });
+    mock.method(globalThis, 'fetch', async (url: string) => {
+        if (url.endsWith('/cards/collection')) return Response.json({ data: [json('bolt', 'Lightning Bolt', '2x2', '117')], not_found: [{ name: 'Lightnig Bolt' }, { name: 'Nonsense' }] });
+        if (url.includes('fuzzy=Lightnig')) return Response.json(json('bolt-m10', 'Lightning Bolt', 'm10', '146'));
+        return new Response('{"object":"error"}', { status: 404 });
+    });
+
+    const { entries, notes } = await resolveDeckList(['4 Lightning Bolt (2X2) 117', 'Sideboard', '1 Lightnig Bolt', '1 Nonsense', '3', 'Maybeboard', '2 Shock'].join('\n'));
+
+    assert.deepEqual(entries.map(entry => [entry.board, entry.quantity, entry.printing.id, entry.facts.manaCost]), [
+        ['mainboard', 4, 'bolt', '{R}'], ['sideboard', 1, 'bolt-m10', '{R}']
+    ]);
+    assert.deepEqual(notes, ['The line "3" is no card.', 'Left out the card of the maybeboard.', 'Scryfall does not know Nonsense.']);
 });

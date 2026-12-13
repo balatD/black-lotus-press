@@ -1,8 +1,8 @@
-import { type CSSProperties, type FormEvent, useRef, useState } from "react";
+import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { ArrowRight, ArrowRightLeft, Check, Ellipsis, PencilLine, Share2, Trash, X } from "lucide-react";
 import { cardSize, type Order, type ProcessingProfile, type Shop } from "../../../../src/model.js";
-import { SetupTab } from "./SetupTab.js";
+import { type SetupSection, SetupTab } from "./SetupTab.js";
 import { CardsTab, isNotOnScryfall } from "./CardsTab.js";
 import { PrintTab } from "./PrintTab.js";
 import { ShopTransfer } from "../components/ShopTransfer.js";
@@ -28,6 +28,10 @@ interface Props {
     // The tab to open on, instead of the one for the order's state.
     tab?: OrderTab | undefined;
     onEditProfile(name: string): void;
+    // A new order whose deck comes from a pasted list opens with the list to paste.
+    pasting?: boolean;
+    // The section of the Setup tab to open on.
+    section?: SetupSection | undefined;
     // The place in the sidebar for the guide, while it is on.
     guide: HTMLElement | undefined;
     onGuideOff(): void;
@@ -36,8 +40,9 @@ interface Props {
 const TABS = ['Setup', 'Cards', 'Print'] as const;
 export type OrderTab = (typeof TABS)[number];
 
-export function OrderScreen({ order, orders, profiles, onChange, onFlush, onDelete, onMove, onCopy, onRename, tab: startTab, onEditProfile, guide, onGuideOff }: Props) {
+export function OrderScreen({ order, orders, profiles, onChange, onFlush, onDelete, onMove, onCopy, onRename, tab: startTab, onEditProfile, pasting, section: startSection, guide, onGuideOff }: Props) {
     const [tab, setTab] = useState<OrderTab>(startTab ?? (order.cards.length > 0 ? 'Cards' : 'Setup'));
+    const [section, setSection] = useState<SetupSection>(startSection ?? 'deck');
     const [transferring, setTransferring] = useState(false);
     const [exporting, setExporting] = useState(false);
     // The new name while it is being typed.
@@ -52,6 +57,11 @@ export function OrderScreen({ order, orders, profiles, onChange, onFlush, onDele
     latest.current = order;
     const search = useRef<HTMLInputElement>(null);
     const menu = useRef<HTMLDivElement>(null);
+    // Taken once, so going back to the Setup tab does not ask for the list again.
+    const pasteOnOpen = useRef(pasting === true);
+    useEffect(() => {
+        pasteOnOpen.current = false;
+    }, []);
 
     useShortcut('1', () => setTab('Setup'));
     useShortcut('2', () => setTab('Cards'));
@@ -127,7 +137,8 @@ export function OrderScreen({ order, orders, profiles, onChange, onFlush, onDele
             </header>
             {/* The card images of the order in the shape of its cards, also in the dialogs opened from here. */}
             <div className="screen-body" style={{ '--card-mm-width': cardSize(order).width, '--card-mm-height': cardSize(order).height } as CSSProperties}>
-                {tab === 'Setup' && <SetupTab order={order} profiles={profiles} update={update} onEditProfile={onEditProfile}/>}
+                {tab === 'Setup' && <SetupTab order={order} profiles={profiles} update={update} onEditProfile={onEditProfile} pasteOnOpen={pasteOnOpen.current}
+                                                     section={section} onSection={setSection}/>}
                 {tab === 'Cards' && <CardsTab order={order} update={update} search={search} onSetup={() => setTab('Setup')}/>}
                 {tab === 'Print' && <PrintTab order={order} update={update} onFlush={onFlush} onSetup={() => setTab('Setup')}/>}
             </div>

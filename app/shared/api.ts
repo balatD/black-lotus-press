@@ -1,6 +1,7 @@
 import type { DeckConfig, GpuStats, ListTcg, MpcfillImage, Order, OrderCard, PlaywrightChannel, PrintDefault, ProcessingProfile, ProgressEvent, ScryfallCard, Shop, TcgCard, UploadedGame } from "../../src/model.js";
 import type { MpcfillCard } from "../../src/clients/mpcfill.js";
 import type { Recognition } from "../../src/mpcfill/recognise.js";
+import type { DeckEntry, FoundCard } from "../../src/decks.js";
 
 // A job of the main process, or the shop's browser that stays open after an upload.
 export interface Task {
@@ -62,6 +63,8 @@ export interface Api {
     // Long-running jobs report through onProgress and show up in the tasks; only one runs at a time.
     // In a language, the cards come in their printings in it where Scryfall has them, and the notes name the others.
     importDeck(deck: DeckConfig, channel: PlaywrightChannel, language: string | undefined): Promise<{ name: string, cards: OrderCard[], notes: string[] }>;
+    // A pasted Magic list as cards for a deck built in an order; the notes name the lines and cards that were not used.
+    resolveDeckList(text: string): Promise<{ entries: DeckEntry[], notes: string[] }>;
     // A pasted Yu-Gi-Oh or Pokémon list; the notes name the lines that were not found and the cards that print from another image.
     importDeckList(deck: DeckConfig, tcg: ListTcg, language: string): Promise<{ cards: OrderCard[], notes: string[] }>;
     // The printings of the order's Magic cards in the language, by the id of the printing each replaces.
@@ -90,6 +93,8 @@ export interface Api {
     searchPrintings(card: Pick<OrderCard, 'name' | 'printing'>, language?: string): Promise<ScryfallCard[]>;
     searchTokens(name: string): Promise<ScryfallCard[]>;
     searchCards(name: string): Promise<ScryfallCard[]>;
+    // A page of the cards matching a query in Scryfall's syntax.
+    searchDeckCards(query: string, page: number): Promise<{ cards: FoundCard[], total: number, more: boolean }>;
     // The other artworks of a Yu-Gi-Oh card, or the printings of a Pokémon card in a language, by the card's name.
     searchTcgCards(tcg: TcgCard['tcg'], name: string, language: string): Promise<TcgCard[]>;
     // The MPC Autofill images of a face of the card, NSFW ones too, in MPC Autofill's order.
@@ -114,8 +119,8 @@ export interface Api {
 export const API_METHODS = [
     'listProfiles', 'saveProfile', 'renameProfile', 'deleteProfile', 'installUpscayl', 'listUpscaylModels', 'chooseFolder',
     'listOrders', 'saveOrder', 'deleteOrder', 'moveOrder', 'copyOrder', 'renameOrder', 'listCardbacks', 'previewCardBack', 'saveMpcfillXml', 'saveHomePdf', 'saveCutFile', 'printHome', 'loadPrintDefault', 'savePrintDefault', 'exportOrder', 'importOrder', 'openOrderFolder',
-    'importDeck', 'importDeckList', 'translatePrintings', 'processImages', 'reprocessImages', 'processCard', 'uploadPacks', 'sendToPrinterstudio', 'pickMpcfillImages', 'listTasks', 'showShopBrowser', 'stopTask',
-    'imageStatus', 'gpuStats', 'searchPrintings', 'searchTokens', 'searchCards', 'searchTcgCards', 'searchMpcfill', 'loadPrintingScans', 'recogniseMpcfill', 'pickCustomImage', 'pickCardImages', 'copyText', 'updateStatus', 'installUpdate'
+    'importDeck', 'resolveDeckList', 'importDeckList', 'translatePrintings', 'processImages', 'reprocessImages', 'processCard', 'uploadPacks', 'sendToPrinterstudio', 'pickMpcfillImages', 'listTasks', 'showShopBrowser', 'stopTask',
+    'imageStatus', 'gpuStats', 'searchPrintings', 'searchTokens', 'searchCards', 'searchDeckCards', 'searchTcgCards', 'searchMpcfill', 'loadPrintingScans', 'recogniseMpcfill', 'pickCustomImage', 'pickCardImages', 'copyText', 'updateStatus', 'installUpdate'
 ] as const satisfies readonly (keyof Api)[];
 
 // Fails to compile when a method of Api is missing from API_METHODS.

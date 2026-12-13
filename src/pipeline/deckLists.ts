@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { findListCards } from "../clients/scryfall.js";
 import { findYgoCards, searchYgoArtworks } from "../clients/ygoprodeck.js";
 import { findTcgdexSet, searchTcgdexCards, type TcgdexCard, tcgdexSetCards } from "../clients/tcgdex.js";
 import { lorcanaName, searchLorcanaPrintings } from "../clients/lorcast.js";
 import { findOnePieceCards, onePieceName } from "../clients/optcg.js";
 import { findSorceryImage, getSorceryDeck, searchSorceryPrintings, type SorceryDeckEntry } from "../clients/sorcery.js";
 import { type DeckConfig, DeckData, type ListTcg, type OnProgress, type OrderCard, POKEMON_LANGUAGES, type TcgCard, tcgCardKey } from "../model.js";
+import type { DeckBoard, DeckEntry } from "../decks.js";
 
 export interface YgoEntry {
     board: DeckData;
@@ -125,6 +127,100 @@ export function parseLorcanaList(text: string): Parsed<CountedEntry> {
 // The id is the card's, like OP01-016, ST01-001, EB01-003 or P-001; a name after it is left out.
 export function parseOnePieceList(text: string): Parsed<CountedEntry> {
     return parseCounted(text, /^(\d+)\s*x?\s*([A-Z]+\d*-\d{3})\b/i, id => id.toUpperCase());
+}
+
+// A line of a Magic list as Moxfield, Archidekt, Arena and MTGO export them, like "4x Lightning Bolt (2X2) 117 *F*".
+export interface MagicEntry {
+    quantity: number;
+    name: string;
+    set?: string;
+    number?: string;
+    foil: boolean;
+    board: DeckBoard;
+}
+
+const MAGIC_SECTIONS: [RegExp, DeckBoard][] = [
+    [/^commanders?$/, 'commanders'], [/^companions?$/, 'companions'], [/^(deck|main|main ?board)$/, DeckData.MainBoard],
+    [/^(side|side ?board)$/, DeckData.SideBoard], [/^(maybe|maybe ?board|considering)$/, DeckData.Considering], [/^tokens?$/, DeckData.Tokens]
+];
+
+// "Sideboard", "SIDEBOARD:", "// Sideboard" or "Sideboard (15)".
+function magicSection(line: string) {
+    const name = line.replace(/^\/\/\s*/, '').replace(/\s*\(?\d+\)?\s*$/, '').replace(/:$/, '').trim().toLowerCase();
+    return MAGIC_SECTIONS.find(([pattern]) => pattern.test(name))?.[1];
+}
+
+// Lists without headings have the sideboard after a blank line, as MTGO exports them. A line without a count is one copy.
+export function parseMagicList(text: string): Parsed<MagicEntry> {
+    const lines = text.split(/\r?\n/).map(line => line.trim());
+    const headed = lines.some(line => magicSection(line) !== undefined);
+    const entries: MagicEntry[] = [];
+    const unknown: string[] = [];
+    let board: DeckBoard = DeckData.MainBoard;
+    for (const line of lines) {
+        const section = magicSection(line);
+        if (section) {
+            board = section;
+            continue;
+        }
+        if (line === '') {
+            if (!headed && board === DeckData.MainBoard && entries.length > 0) board = DeckData.SideBoard;
+            continue;
+        }
+        // Comments, and the name and description of Arena decks.
+        if (/^(#|\/\/|about$|name\s)/i.test(line)) continue;
+
+        let rest = line.replace(/\s+\^[^^]*\^/g, '').replace(/\s+\[[^\]]*\]/g, '').replace(/\s+#.*$/, '');
+        const foil = /\s\*[FE]\*/.test(rest);
+        rest = rest.replace(/\s+\*[FE]\*/g, '').trim();
+        const counted = rest.match(/^(\d+)\s*x?\s+(.+)$/i);
+        const quantity = counted ? Number(counted[1]) : 1;
+        rest = counted ? counted[2]! : rest;
+        const printing = rest.match(/^(.+?)\s+\(([A-Za-z0-9]{2,8})\)(?:\s+(\S+))?$/);
+        const name = (printing ? printing[1]! : rest).replace(/\s*\/\/\/?\s*/g, ' // ').trim();
+        if (!/\p{L}/u.test(name) || quantity === 0) {
+            unknown.push(line);
+            continue;
+        }
+
+        const entry: MagicEntry = { quantity, name, ...(printing ? { set: printing[2]!.toLowerCase() } : {}), ...(printing?.[3] ? { number: printing[3] } : {}), foil, board };
+        const existing = entries.find(other => other.board === entry.board && other.name.toLowerCase() === entry.name.toLowerCase()
+            && other.set === entry.set && other.number === entry.number && other.foil === entry.foil);
+        if (existing) existing.quantity += quantity;
+        else entries.push(entry);
+    }
+    return { entries, unknown };
+}
+
+// A pasted list as cards for a deck built in an order, and notes on the lines and cards it could not use. A deck built in an order prints everything, so it leaves out the maybeboard.
+export async function resolveDeckList(text: string, onProgress?: OnProgress, signal?: AbortSignal): Promise<{ entries: DeckEntry[], notes: string[] }> {
+    const parsed = parseMagicList(text);
+    const entries = parsed.entries.filter(entry => entry.board !== DeckData.Considering);
+    const maybe = parsed.entries.length - entries.length;
+    let done = 0;
+    const cards = await findListCards(entries, entry => {
+        // Lookups already under way still finish after a cancel, but must not report into the next job.
+        if (!signal?.aborted) onProgress?.({ type: 'progress', done: ++done, total: entries.length, message: `Looking up ${entry.name} on Scryfall` });
+    });
+    signal?.throwIfAborted();
+
+    const found: DeckEntry[] = [];
+    const notes = parsed.unknown.map(line => `The line "${line}" is no card.`);
+    if (maybe > 0) notes.push(`Left out the ${maybe === 1 ? 'card' : `${maybe} cards`} of the maybeboard.`);
+    entries.forEach((entry, index) => {
+        const label = `${entry.name}${entry.set ? ` (${entry.set.toUpperCase()})` : ''}${entry.number ? ` ${entry.number}` : ''}`;
+        const card = cards[index];
+        if (!card) {
+            notes.push(`Scryfall does not know ${label}.`);
+            return;
+        }
+        const { printing } = card;
+        if (entry.set && (printing.set !== entry.set || (entry.number && printing.collector_number !== entry.number))) {
+            notes.push(`Scryfall does not have ${label}, so it takes the printing ${printing.set.toUpperCase()} ${printing.collector_number} of ${printing.name}.`);
+        }
+        found.push({ board: entry.board, quantity: entry.quantity, ...card });
+    });
+    return { entries: found, notes };
 }
 
 // The id of the entry in the list stands in for the Moxfield id, so updating the list keeps the edits made here.

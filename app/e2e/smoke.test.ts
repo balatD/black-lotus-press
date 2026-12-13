@@ -6,7 +6,7 @@ import path from "node:path";
 import sharp from "sharp";
 import { PDFDocument } from "pdf-lib";
 import { _electron as electron, type ElectronApplication, type Page } from "playwright";
-import { DeckData, DefaultOrder, DefaultProfile, type OrderCard, type ScryfallCard } from "../../src/model.js";
+import { DeckData, DefaultOrder, DefaultProfile, type Order, type OrderCard, type ScryfallCard } from "../../src/model.js";
 import { buildPacks, cardFaces, packsFingerprint } from "../../src/pipeline/packs.js";
 import { settingsFingerprint } from "../../src/pipeline/processImages.js";
 import { setDataRoot } from "../../src/config/paths.js";
@@ -365,7 +365,10 @@ test('the setup tab shows the deck', async () => {
 
     await window.getByRole('heading', { name: 'test' }).waitFor();
     await window.getByText('Test deck').waitFor();
+    assert.equal(await window.getByLabel('MPC Autofill card back ID').isVisible(), false, 'the card back has a section of its own');
+    await window.getByRole('tab', { name: 'Card back' }).click();
     assert.equal(await window.getByLabel('MPC Autofill card back ID').inputValue(), '');
+    await window.getByRole('tab', { name: 'Deck', exact: true }).click();
 });
 
 test('the steps of an imported order are ticked, and the bar below them leads on to printing', async () => {
@@ -382,6 +385,7 @@ test('a new order starts at its decks, offers the boards of the pasted deck, and
     await window.getByRole('button', { name: 'New order' }).click();
     assert.equal(await window.getByRole('group', { name: 'Card game' }).count(), 0, 'meinspiel.de prints Magic only');
     await window.getByPlaceholder('Order name').fill('guided');
+    await window.getByRole('group', { name: 'Deck' }).getByRole('button', { name: 'Moxfield or Archidekt link' }).click();
     await window.getByRole('button', { name: 'Create order' }).click();
     await window.getByRole('heading', { name: 'guided' }).waitFor();
     assert.equal(await window.locator('[role="tab"] .step-done').count(), 0);
@@ -415,6 +419,7 @@ test('a profile opens from an order, is copied and renamed with the order on it,
     };
     await window.locator('.rail').getByRole('button', { name: /travel deck/ }).click();
     await window.getByRole('tab', { name: 'Setup' }).click();
+    await window.getByRole('tab', { name: 'Settings' }).click();
     await window.getByText('300 dpi, no upscaling, copyright line kept.', { exact: false }).waitFor();
     await window.getByRole('button', { name: 'Edit profile' }).click();
     await window.getByRole('tab', { name: 'default', selected: true }).waitFor();
@@ -657,7 +662,9 @@ test('the print settings of a home printer order are saved as the default, which
     await window.getByRole('button', { name: 'Use default' }).click();
     await window.getByText('Took over the default settings.').waitFor();
     assert.equal(await cardGuides.inputValue(), 'corners');
-    assert.equal(await window.getByLabel('Move the cards down').inputValue(), '52.5', 'the moved cards suit the printer, so they come along');
+    const down = window.getByLabel('Move the cards down');
+    for (let attempt = 0; attempt < 20 && await down.inputValue() !== '52.5'; attempt++) await window.waitForTimeout(100);
+    assert.equal(await down.inputValue(), '52.5', 'the moved cards suit the printer, so they come along');
     assert.equal(await window.getByLabel('Offset from the top edge').inputValue(), '8');
 
     await window.getByRole('button', { name: 'New order' }).click();
@@ -847,6 +854,7 @@ test('a Magic order switches its cards to their printings in another language, a
     }, { ...pricedPrinting('sol-ring-de', '2.00'), name: 'Sol Ring', oracle_id: 'oracle-sol-ring', lang: 'de', image_status: 'lowres' });
     await window.getByRole('button', { name: /^singles/ }).click();
     await window.getByRole('tab', { name: 'Setup' }).click();
+    await window.getByRole('tab', { name: 'Settings' }).click();
 
     const language = window.getByLabel('Card language');
     await language.selectOption({ label: 'German' });
@@ -975,6 +983,126 @@ test('the cards tab shows only the cards of one kind, together with the name sea
     await search.fill('');
     assert.deepEqual(await names(), ['Card a', 'Treasure', 'Off card', 'Card c']);
     assert.ok(await window.getByRole('button', { name: 'Move Card a' }).isEnabled());
+});
+
+// A card as Scryfall returns it, with what the deck builder needs beyond the printing.
+function deckCard(id: string, name: string, extra: Record<string, unknown> = {}) {
+    return {
+        ...pricedPrinting(id, '1.00'), name, collector_number: id, type_line: 'Creature — Goblin', cmc: 1, mana_cost: '{R}', colors: ['R'], color_identity: ['R'],
+        legalities: { modern: 'legal', commander: 'legal' }, ...extra
+    };
+}
+
+async function mockScryfallDecks() {
+    const cards = [
+        deckCard('7', 'Goblin Guide'), deckCard('52', 'Krenko, Mob Boss', { type_line: 'Legendary Creature — Goblin Warrior', cmc: 4, mana_cost: '{2}{R}{R}' }),
+        deckCard('263', 'Sol Ring', { type_line: 'Artifact', cmc: 1, mana_cost: '{1}', colors: [], color_identity: [], legalities: { modern: 'not_legal', commander: 'legal' } })
+    ];
+    await app.evaluate(({ }, cards) => {
+        const real = globalThis.fetch;
+        globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+            const url = String(input);
+            if (url.startsWith('https://api.scryfall.com/cards/search')) return Response.json({ data: [cards[0]], total_cards: 1, has_more: false });
+            if (url.startsWith('https://api.scryfall.com/cards/named?fuzzy=')) return Response.json({ object: 'error' }, { status: 404 });
+            if (url !== 'https://api.scryfall.com/cards/collection') return real(input, init);
+            const identifiers = (JSON.parse(String(init!.body)) as { identifiers: { name?: string, collector_number?: string }[] }).identifiers;
+            return Response.json({
+                data: identifiers.flatMap(identifier => cards.filter(card => card.collector_number === identifier.collector_number || card.name.toLowerCase() === identifier.name?.toLowerCase())),
+                not_found: []
+            });
+        }) as typeof fetch;
+    }, cards);
+}
+
+test('a Magic order builds its deck from a Scryfall search and a pasted list, checks it against its format, and has its cards on the Cards tab', async () => {
+    await mockScryfallDecks();
+    await window.getByRole('button', { name: 'New order' }).click();
+    await window.getByPlaceholder('Order name').fill('built');
+    await window.getByRole('group', { name: 'Deck' }).getByRole('button', { name: 'Build it here' }).click();
+    assert.equal(await window.getByLabel('Card language').count(), 0, 'the printings are picked in the deck');
+    await window.getByRole('button', { name: 'Create order' }).click();
+    await window.getByRole('heading', { name: 'built' }).waitFor();
+    await window.getByLabel('Name of the deck').fill('Goblins');
+
+    await window.getByLabel('Add a card', { exact: true }).fill('t:goblin');
+    await window.getByRole('button', { name: 'Search', exact: true }).click();
+    const found = window.getByRole('button', { name: 'Add Goblin Guide' });
+    await found.click();
+    await found.click();
+    await window.getByRole('region', { name: 'Search results' }).getByRole('button', { name: 'Close' }).click();
+    const copies = window.getByRole('spinbutton', { name: 'Copies of Goblin Guide' });
+    assert.equal(await copies.inputValue(), '2');
+    await copies.fill('5');
+    await window.getByRole('region', { name: 'Creatures' }).getByRole('button', { name: 'Goblin Guide', exact: true }).waitFor();
+    assert.equal(await window.locator('.curve-bar').nth(1).locator('span').first().textContent(), '5');
+
+    await window.getByLabel('Format').selectOption({ label: 'Modern' });
+    await window.getByText('Modern allows 4 copies of Goblin Guide, the deck has 5.').waitFor();
+    await window.getByText('Modern decks have at least 60 cards in the main board, this one has 5.').waitFor();
+
+    await window.getByRole('button', { name: 'Paste a list…' }).click();
+    const paste = window.getByRole('dialog', { name: 'Paste a list into Goblins' });
+    await paste.getByLabel('Deck list').fill('Sideboard\n2 Sol Ring (TST) 263\n1 Nonsense\n\nMaybeboard\n1 Krenko, Mob Boss');
+    await paste.getByRole('button', { name: 'Add the cards' }).click();
+    await paste.getByText('Scryfall does not know Nonsense.').waitFor();
+    await paste.getByText('Left out the card of the maybeboard.').waitFor();
+    await paste.getByRole('button', { name: 'Close' }).click();
+    assert.equal(await window.getByRole('region', { name: 'Sideboard' }).getByRole('spinbutton', { name: 'Copies of Sol Ring' }).inputValue(), '2');
+    await window.getByText('Sol Ring is not legal in Modern.').waitFor();
+    await window.locator('.deck-banner').getByText('3 problems').waitFor();
+
+    // A card's menu moves it to another board; tokens are no part of the deck the format checks.
+    await window.getByRole('button', { name: 'More for Sol Ring' }).click();
+    await window.getByRole('button', { name: 'Move to Tokens' }).click();
+    await window.getByRole('region', { name: 'Tokens' }).getByRole('button', { name: 'Sol Ring', exact: true }).waitFor();
+    await window.locator('.deck-banner').getByText('2 problems').waitFor();
+    await window.getByRole('button', { name: 'Sol Ring', exact: true }).click();
+    await window.getByRole('button', { name: 'Move to Sideboard' }).click();
+    await window.getByRole('region', { name: 'Sideboard' }).getByRole('button', { name: 'Sol Ring', exact: true }).waitFor();
+
+    await window.getByRole('button', { name: 'Stacks' }).click();
+    await window.locator('.stack-card').getByRole('button', { name: '5 Goblin Guide' }).waitFor();
+    assert.equal(await window.locator('.stack-card').count(), 2);
+    await window.getByRole('button', { name: 'Text' }).click();
+
+    // The deck's cards are the order's own: what changes on the Cards tab changes in the deck.
+    await window.getByRole('tab', { name: 'Cards' }).click();
+    await window.getByRole('button', { name: 'List', exact: true }).click();
+    await window.locator('.card-row', { hasText: 'Sol Ring' }).getByText('Sideboard').waitFor();
+    await window.getByRole('spinbutton', { name: 'Copies of Goblin Guide' }).fill('4');
+    await window.getByRole('tab', { name: 'Setup' }).click();
+    assert.equal(await window.getByRole('spinbutton', { name: 'Copies of Goblin Guide' }).inputValue(), '4');
+
+    let saved: Order | undefined;
+    for (let attempt = 0; attempt < 50 && saved?.cards.find(card => card.name === 'Goblin Guide')?.quantity !== 4; attempt++) {
+        await window.waitForTimeout(100);
+        saved = JSON.parse(await fs.readFile(path.join(root, 'config', 'orders', 'built.json'), 'utf-8')) as Order;
+    }
+    assert.deepEqual(saved?.decks.map(deck => [deck.url.split(':')[0], deck.name, deck.format]), [['built', 'Goblins', 'modern']]);
+    assert.ok(saved?.cards.every(card => card.deck === saved.decks[0]!.url && card.facts?.legalities));
+});
+
+test('a pasted list makes the deck of a new Magic order, which is removed again with its cards', async () => {
+    await window.getByRole('button', { name: 'New order' }).click();
+    await window.getByPlaceholder('Order name').fill('pasted');
+    await window.getByRole('group', { name: 'Deck' }).getByRole('button', { name: 'Paste a list' }).click();
+    await window.getByRole('button', { name: 'Create order' }).click();
+    const paste = window.getByRole('dialog', { name: 'Paste a list into pasted' });
+    await paste.getByLabel('Deck list').fill('Commander\n1 Krenko, Mob Boss (TST) 52\n\nDeck\n3 Goblin Guide');
+    await paste.getByRole('button', { name: 'Add the cards' }).click();
+    await paste.waitFor({ state: 'detached' });
+    await window.getByRole('region', { name: 'Commander' }).getByRole('button', { name: 'Krenko, Mob Boss', exact: true }).waitFor();
+    assert.equal(await window.getByRole('spinbutton', { name: 'Copies of Goblin Guide' }).inputValue(), '3');
+
+    // The list is asked for once, not again when the Setup tab opens again.
+    await window.getByRole('tab', { name: 'Cards' }).click();
+    await window.getByRole('tab', { name: 'Setup' }).click();
+    assert.equal(await window.getByRole('dialog').count(), 0);
+
+    window.once('dialog', dialog => void dialog.accept());
+    await window.getByRole('button', { name: 'Remove the deck' }).click();
+    await window.getByRole('button', { name: 'Build a deck here' }).waitFor();
+    await window.getByRole('button', { name: /^pasted/ }).getByText('not imported').waitFor();
 });
 
 test('Yu-Gi-Oh orders print at home only, from a pasted deck list, at 59 × 86 mm', async () => {
@@ -1161,6 +1289,7 @@ test('a new order gets its card game and language in its dialog, and a cancelled
     await dialog.getByRole('button', { name: 'Create order' }).click();
     await dialog.waitFor({ state: 'detached' });
     await window.getByRole('heading', { name: 'pika' }).waitFor();
+    await window.getByRole('tab', { name: 'Settings' }).click();
     assert.equal(await window.getByLabel('Card language').inputValue(), 'de');
 
     await window.getByRole('button', { name: 'Switch print shop' }).click();
@@ -1267,8 +1396,21 @@ test('the guide leads through a first order and highlights the control of each s
     await window.getByRole('button', { name: 'New order' }).click();
     await guide.getByText(/^Give it a name/).waitFor();
     await window.getByPlaceholder('Order name').fill('first steps');
+    await window.getByRole('group', { name: 'Deck' }).getByRole('button', { name: 'Build it here' }).click();
     await window.getByRole('button', { name: 'Create order' }).click();
     await guide.getByText('Step 2 of 4').waitFor();
+    await guide.getByText(/^Search Scryfall for the cards of the deck/).waitFor();
+    // A deck built in the order stays at its step until you go on to the cards.
+    await window.getByLabel('Add a card', { exact: true }).fill('t:goblin');
+    await window.getByRole('button', { name: 'Search', exact: true }).click();
+    await window.getByRole('button', { name: 'Add Goblin Guide' }).click();
+    await window.keyboard.press('Escape');
+    await guide.getByText(/^Add the rest of the cards/).waitFor();
+    await guide.getByText('Step 2 of 4').waitFor();
+    assert.equal(await outline('next'), 'solid');
+    window.once('dialog', dialog => void dialog.accept());
+    await window.getByRole('button', { name: 'Remove the deck' }).click();
+    await window.getByRole('button', { name: 'Build a deck here' }).click();
     assert.equal(await outline('deck'), 'solid');
     assert.equal(await outline('create'), 'none');
     await window.getByRole('tab', { name: 'Cards' }).click();

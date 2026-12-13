@@ -3,7 +3,7 @@ import inquirer from "inquirer";
 import chalk from "chalk";
 import { saveOrder } from "../config/orderConfigManager.js";
 import { cardsDir } from "../config/paths.js";
-import { type OnProgress, type Order, replaceDeckCards } from "../model.js";
+import { isBuiltDeckUrl, type OnProgress, type Order, replaceDeckCards } from "../model.js";
 import { importDeck } from "../pipeline/importDecks.js";
 import { processImages } from "../pipeline/processImages.js";
 import { buildPacks } from "../pipeline/packs.js";
@@ -45,7 +45,8 @@ export async function processOrder(order: Order) {
 }
 
 async function importMissingDecks(order: Order) {
-    const decks = order.decks.filter(deck => !order.cards.some(card => card.deck === deck.url));
+    // A deck built in the app has no source to import from; its cards are the order's own.
+    const decks = order.decks.filter(deck => !isBuiltDeckUrl(deck.url) && !order.cards.some(card => card.deck === deck.url));
 
     for (const deck of decks) {
         const { name, cards } = await runTask(`Loading ${chalk.green(deck.url)}`, onProgress => importDeck(deck, order.profile.playwrightChannel, order.language, onProgress));

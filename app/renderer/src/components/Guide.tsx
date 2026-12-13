@@ -1,5 +1,5 @@
 import { LifeBuoy } from "lucide-react";
-import type { Order, Shop } from "../../../../src/model.js";
+import { isBuiltDeckUrl, type Order, type Shop } from "../../../../src/model.js";
 
 const TITLES = ['Create an order', 'Add your deck', 'Check the cards', 'Print'];
 
@@ -18,11 +18,16 @@ const HANDOVER: Record<Shop, string> = {
 
 export function startStep(creating: boolean): GuideStep {
     return creating
-        ? { number: 1, text: 'Give it a name, such as the deck\'s, and click Create order.', target: 'name' }
+        ? { number: 1, text: 'Give it a name, such as the deck\'s. A Magic deck is built here, from a Scryfall search or a pasted list, or comes from a Moxfield or Archidekt link. Then click Create order.', target: 'name' }
         : { number: 1, text: 'An order holds the decks you print together. Start one with the highlighted button.', target: 'create' };
 }
 
 export function orderStep(order: Order, tab: 'Setup' | 'Cards' | 'Print', importing: boolean): GuideStep {
+    // A deck built in the order is done when you say so, not with its first card.
+    const built = order.tcg === 'magic' && order.decks.some(deck => isBuiltDeckUrl(deck.url));
+    if (built && tab === 'Setup' && order.cards.length > 0) {
+        return { number: 2, target: 'next', text: 'Add the rest of the cards, and pick a format in the banner to check the deck. A click on a card changes its copies, printing or board. Once the deck is complete, go on to the cards.' };
+    }
     if (order.cards.length === 0 && order.tcg === 'other') {
         return { number: 2, target: 'deck', text: tab === 'Cards'
             ? 'Add the images of your cards with the highlighted button, one card each.'
@@ -35,13 +40,14 @@ export function orderStep(order: Order, tab: 'Setup' | 'Cards' | 'Print', import
                 ? 'The app loads the deck and looks up its cards. A Moxfield deck opens in a browser window, which closes by itself.'
                 : order.tcg === 'sorcery' ? 'The app loads the deck and looks up its card images.' : 'The app looks up the cards of the list.' };
         }
-        return { number: 2, target: 'deck', text: order.tcg === 'magic'
-            ? 'Paste the link of a Moxfield or Archidekt deck, tick the boards to print and click Add and import.'
+        return { number: 2, target: 'deck', text: built
+            ? 'Search Scryfall for the cards of the deck, by name or in Scryfall\'s syntax, and click a result to add a copy. Paste a list… adds a whole list.'
+            : order.tcg === 'magic' ? 'Paste the link of a Moxfield or Archidekt deck, tick the boards to print and click Add and import.'
             : order.tcg === 'sorcery' ? 'Paste the link of a sorcerytcg.com deck, tick the boards to print and click Add and import.'
             : 'Paste the deck list and click Add and import.' };
     }
     if (tab === 'Setup') {
-        return { number: 3, target: 'next', text: `The deck is in. ${order.tcg === 'magic' ? 'The card back and the profile' : 'The profile'} below can stay as they are for now. Go on to the cards.` };
+        return { number: 3, target: 'next', text: `The deck is in. ${order.tcg === 'magic' ? 'The card back and the settings' : 'The settings'} can stay as they are for now. Go on to the cards.` };
     }
     if (tab === 'Cards') {
         return { number: 3, target: 'next', text: 'These are the cards that print. Click one to pick another printing or image, or untick Print to leave it out. Then go on to printing.' };

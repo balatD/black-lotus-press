@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Magic orders build their deck right in the order, without Moxfield or Archidekt. *New order* asks where the deck comes from: *Build it here*, *Paste a list* or a Moxfield or Archidekt link; *Build a deck here* and *Paste a list…* on the *Setup* tab do the same for an order made before.
+- The deck sits in the *Deck* section of the *Setup* tab, laid out like Moxfield and Archidekt: a banner with the commander's art, the cards in columns by board and card type or as stacks of card images, the mana curve and the colours. Search Scryfall in its syntax, add the cards to the commander, companion, main board, sideboard or tokens, and change their copies, printings and boards. Its cards are the order's own, so the *Cards* and *Print* tabs show every change right away.
+- With a format, Commander, Standard, Pioneer, Modern, Legacy, Vintage or Pauper, the deck is checked against it: banned and not legal cards, copies, the size of the deck and the sideboard, and in Commander the colours of the commander.
+- *Paste a list…* takes a deck list as Moxfield, Archidekt, Arena or MTGO export it, with its headings and printings.
+- The *Setup* tab is in sections, one on screen at a time: *Deck*, *Card back*, and *Settings* with the card language and the processing profile.
+- The guide of a first order shows where the deck can come from, and for a deck built in the order it stays at the deck until you go on to the cards.
+
 ## 2.11.0
 
 Default print settings for new orders, blank strips at the top and bottom of pages printed at home, and a card editor that opens again after a card is removed.

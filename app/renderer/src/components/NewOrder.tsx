@@ -4,6 +4,7 @@ import { DefaultOrder, MAGIC_LANGUAGES, type Order, POKEMON_LANGUAGES, type Proc
 import { errorMessage } from "../api.js";
 import { describeCopyright, describeProcessing } from "../format.js";
 import { SHOPS } from "../shops.js";
+import { useStoredState } from "../useStoredState.js";
 import { CardSizeSection } from "../screens/SetupTab.js";
 import { orderNameProblem } from "./Rail.js";
 
@@ -12,12 +13,17 @@ interface Props {
     // The orders of every shop, which the name must not take.
     orders: Order[];
     profiles: ProcessingProfile[];
-    onCreate(order: Order): Promise<void>;
+    // Pasting is true when the order's deck is to be built from a pasted list.
+    onCreate(order: Order, pasting: boolean): Promise<void>;
     onClose(): void;
 }
 
+type DeckSource = 'build' | 'paste' | 'link';
+
+const DECK_SOURCES: [DeckSource, string][] = [['build', 'Build it here'], ['paste', 'Paste a list'], ['link', 'Moxfield or Archidekt link']];
+
 const GAMES: Record<Tcg, string> = {
-    magic: 'Moxfield and Archidekt decks, with the cards from Scryfall',
+    magic: 'Decks built here or from Moxfield and Archidekt, with the cards from Scryfall',
     yugioh: 'Deck lists of EDOPro, Dueling Nexus and YGOPRODeck',
     pokemon: 'Deck lists of Pokémon TCG Live and Limitless',
     lorcana: 'Deck lists of Dreamborn and Inkdecks',
@@ -32,6 +38,9 @@ export function NewOrder({ shop, orders, profiles, onCreate, onClose }: Props) {
     const nameInput = useRef<HTMLInputElement>(null);
     const [name, setName] = useState('');
     const [draft, setDraft] = useState<Order>({ ...DefaultOrder, shop, profile: profiles[0] ?? DefaultOrder.profile });
+    // Where the last new order's deck came from.
+    const [source, setSource] = useStoredState<DeckSource>('new-order-deck', 'build');
+    const built = draft.tcg === 'magic' && source !== 'link';
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string>();
     const problem = orderNameProblem(name, orders, shop);
@@ -57,7 +66,8 @@ export function NewOrder({ shop, orders, profiles, onCreate, onClose }: Props) {
         setBusy(true);
         setError(undefined);
         try {
-            await onCreate({ ...draft, name });
+            // A deck built here has its cards in the order, so it has no boards to import.
+            await onCreate(built ? { ...draft, name, decks: [{ url: `built:${crypto.randomUUID()}`, data: [], name }] } : { ...draft, name }, built && source === 'paste');
             dialog.current?.close();
         } catch (e) {
             setError(errorMessage(e));
@@ -95,6 +105,19 @@ export function NewOrder({ shop, orders, profiles, onCreate, onClose }: Props) {
                 )}
 
                 {draft.tcg === 'magic' && (
+                    <div className="field" data-guide="name">
+                        <span className="muted">Deck</span>
+                        <div className="segmented" role="group" aria-label="Deck">
+                            {DECK_SOURCES.map(([value, label]) => <button key={value} type="button" aria-pressed={value === source} onClick={() => setSource(value)}>{label}</button>)}
+                        </div>
+                        <p className="hint">
+                            {source === 'build' ? 'Search Scryfall for the cards on the Setup tab of the order, as on Moxfield.'
+                                : source === 'paste' ? 'Paste a list as Moxfield, Archidekt, Arena or MTGO export it; the deck is then built from it, to change as you like.'
+                                    : 'Paste the link on the Setup tab of the order; Update brings the deck\'s later changes.'}
+                        </p>
+                    </div>
+                )}
+                {draft.tcg === 'magic' && !built && (
                     <div className="field">
                         <label htmlFor="new-order-language">Card language</label>
                         <select id="new-order-language" value={draft.language ?? ''} onChange={e => setLanguage(e.target.value)}>

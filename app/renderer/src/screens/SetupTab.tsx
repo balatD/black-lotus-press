@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { CircleStop, Download, Images, Layers, Plus, RectangleVertical, RefreshCw, SlidersHorizontal, Trash } from "lucide-react";
-import { CARD_SIZE_PRESETS, type CardSize, cardSize, type DeckConfig, DeckData, DEFAULT_HOME_PRINT, deckSite, isArchidektDeckUrl, isDeckUrl, isSorceryDeckUrl, type ListTcg, MAGIC_LANGUAGES, MAX_CARD_SIZE, MIN_CARD_SIZE, type Order, type OrderCard, POKEMON_LANGUAGES, type ProcessingProfile, replaceDeckCards, switchPrintings, type Tcg, TCG_SOURCES, updateDeckCards, withDecks } from "../../../../src/model.js";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { CircleStop, ClipboardPaste, Download, Hammer, Images, Languages, Layers, Plus, RectangleVertical, RefreshCw, SlidersHorizontal, Trash } from "lucide-react";
+import { CARD_SIZE_PRESETS, type CardSize, cardSize, type DeckConfig, DeckData, DEFAULT_HOME_PRINT, deckSite, isArchidektDeckUrl, isBuiltDeckUrl, isDeckUrl, isSorceryDeckUrl, type ListTcg, MAGIC_LANGUAGES, MAX_CARD_SIZE, MIN_CARD_SIZE, type Order, type OrderCard, POKEMON_LANGUAGES, type ProcessingProfile, replaceDeckCards, switchPrintings, type Tcg, TCG_SOURCES, updateDeckCards, withDecks } from "../../../../src/model.js";
 import { withFittingGrid } from "../../../../src/output/sheetLayout.js";
 import type { Task } from "../../../shared/api.js";
 import { api, errorMessage, wasStopped } from "../api.js";
@@ -10,13 +10,21 @@ import { useTasks } from "../useTasks.js";
 import { PrintingReview } from "../components/PrintingReview.js";
 import { count, describeCopyright, describeProcessing } from "../format.js";
 import { CardbackPicker } from "../components/CardbackPicker.js";
+import { DeckBuilder } from "../components/DeckBuilder.js";
 
 interface Props {
     order: Order;
     profiles: ProcessingProfile[];
     update(change: (order: Order) => Order): void;
     onEditProfile(name: string): void;
+    // A new order whose deck comes from a pasted list opens with the list to paste.
+    pasteOnOpen: boolean;
+    // The section on screen, which the order keeps while its other tabs are open.
+    section: SetupSection;
+    onSection(section: SetupSection): void;
 }
+
+export type SetupSection = 'deck' | 'back' | 'settings';
 
 const BOARDS: [DeckData, string][] = [
     [DeckData.MainBoard, 'Main board'],
@@ -36,7 +44,7 @@ const SORCERY_BOARDS: [DeckData, string][] = [[DeckData.MainBoard, 'Spellbook an
 const NEW_DECK_BOARDS = [DeckData.MainBoard, DeckData.SideBoard, DeckData.Tokens];
 const ARCHIDEKT_BOARDS = [DeckData.MainBoard, DeckData.SideBoard, DeckData.Tokens, DeckData.Considering];
 
-export function SetupTab({ order, profiles, update, onEditProfile }: Props) {
+export function SetupTab({ order, profiles, update, onEditProfile, pasteOnOpen, section, onSection }: Props) {
     const onChange = (changed: Order) => update(() => changed);
     const savedProfile = profiles.find(profile => profile.name === order.profile.name);
     const profileChanged = savedProfile !== undefined && JSON.stringify(savedProfile) !== JSON.stringify(order.profile);
@@ -45,6 +53,17 @@ export function SetupTab({ order, profiles, update, onEditProfile }: Props) {
     const [review, setReview] = useState<string>();
     // A deck added while no task runs is imported right away.
     const [fresh, setFresh] = useState<string>();
+    // A Magic order has one deck built in it at most, at the top of the tab.
+    const built = order.tcg === 'magic' ? order.decks.find(deck => isBuiltDeckUrl(deck.url)) : undefined;
+    const [pasting, setPasting] = useState(pasteOnOpen);
+    // Only orders that print backs have one to choose.
+    const hasBack = order.tcg === 'magic' || order.homePrint?.sides === 'both';
+    const sections: [SetupSection, string, ReactNode][] = [
+        ['deck', order.tcg === 'other' ? 'Card size' : order.tcg === 'magic' || order.tcg === 'sorcery' ? 'Deck' : 'Deck lists', order.tcg === 'other' ? <RectangleVertical/> : <Layers/>],
+        ...(hasBack ? [['back', 'Card back', <RectangleVertical/>] as [SetupSection, string, ReactNode]] : []),
+        ['settings', 'Settings', <SlidersHorizontal/>]
+    ];
+    const shown = sections.some(([key]) => key === section) ? section : 'deck';
 
     function setDecks(decks: DeckConfig[]) {
         onChange(withDecks(order, decks));
@@ -74,86 +93,126 @@ export function SetupTab({ order, profiles, update, onEditProfile }: Props) {
         return changes;
     }
 
+    function build(paste: boolean) {
+        setPasting(paste);
+        setDecks([...order.decks, { url: `built:${crypto.randomUUID()}`, data: [], name: order.name }]);
+    }
+
     function applyProfile(name: string) {
         const profile = profiles.find(p => p.name === name);
         if (profile) onChange({ ...order, profile });
     }
 
-    return (
-        <div className="form">
-            {order.tcg === 'other' && <CardSizeSection order={order} onChange={onChange}/>}
-            {order.tcg !== 'other' && <section>
-                <h2><Layers/>{order.tcg === 'magic' || order.tcg === 'sorcery' ? 'Decks' : 'Deck lists'}</h2>
-                <p className="muted">
-                    {order.tcg === 'magic' ? order.decks.length === 0
-                            ? 'Paste the link of a Moxfield deck that is public or unlisted, or of an Archidekt deck visible without logging in, tick the boards to print and click Add and import.'
-                            : 'Update brings the deck\'s changes from Moxfield or Archidekt and keeps your edits. Changing the address or the boards of a deck removes its cards, so it gets imported again.'
-                        : order.tcg === 'sorcery' ? 'Paste the link of a public deck of sorcerytcg.com or curiosa.io, tick the boards to print and click Add and import. The avatar always comes along; the cards come in the printings the deck names, from the image folder of sorcerytcg.com.'
-                        : order.tcg === 'yugioh' ? 'Paste a .ydk file or a ydke:// link, as EDOPro, Dueling Nexus and YGOPRODeck export decks. The cards come from YGOPRODeck in the artwork the list names.'
-                        : order.tcg === 'lorcana' ? 'Paste the deck list Dreamborn or Inkdecks exports, with lines like "4 Elsa - Snow Queen". The cards come from Lorcast, each in its first printing.'
-                        : order.tcg === 'onepiece' ? 'Paste the deck list OPTCGSim or Limitless exports, with lines like "4xOP01-016", the leader included. The cards come from optcgapi.com in their regular artwork.'
-                        : 'Paste the deck list Pokémon TCG Live or Limitless exports, with lines like "4 Charizard ex OBF 125". The cards come from TCGdex.'}
-                    {order.tcg !== 'magic' && ` Update brings the changes of the ${order.tcg === 'sorcery' ? 'deck' : 'list'} and keeps your edits.`}
-                </p>
-                {order.tcg === 'pokemon' && (
-                    <div className="field">
-                        <label htmlFor="card-language">Card language</label>
-                        <select id="card-language" value={order.language ?? 'en'} onChange={e => onChange({ ...order, language: e.target.value })}>
-                            {POKEMON_LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-                        </select>
-                        <p className="hint">The language of the card images. Update the lists to switch their cards; cards without an image in the language print in English.</p>
-                    </div>
-                )}
-                {order.tcg === 'magic' && <MagicLanguage order={order} running={running} update={update}/>}
-                {order.decks.map((deck, index) => (
-                    <DeckRow
-                        key={deck.url}
-                        deck={deck}
-                        order={order}
-                        running={running}
-                        importNow={deck.url === fresh}
-                        onImported={(name, cards) => imported(deck.url, name, cards)}
-                        onUpdated={(name, cards) => updated(deck.url, name, cards)}
-                        cardCount={order.cards.filter(card => card.deck === deck.url).reduce((total, card) => total + card.quantity, 0)}
-                        onChange={changed => setDecks(order.decks.map((d, i) => i === index ? changed : d))}
-                        onRemove={() => setDecks(order.decks.filter((_, i) => i !== index))}
-                    />
-                ))}
-                {order.tcg === 'magic' || order.tcg === 'sorcery'
-                    ? <NewDeck tcg={order.tcg} existing={order.decks} running={running !== undefined} onAdd={(url, data) => addDeck({ url, data })}/>
-                    : <NewDeckList tcg={order.tcg} running={running !== undefined} onAdd={(list, data) => addDeck(newDeckList(order, list, data))}/>}
-            </section>}
+    // In Pokémon orders the language picks the card images; in Magic orders it switches the printings.
+    const language = order.tcg === 'pokemon' ? (
+        <div className="field">
+            <label htmlFor="card-language">Card language</label>
+            <select id="card-language" value={order.language ?? 'en'} onChange={e => onChange({ ...order, language: e.target.value })}>
+                {POKEMON_LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+            </select>
+            <p className="hint">The language of the card images. Update the lists to switch their cards; cards without an image in the language print in English.</p>
+        </div>
+    ) : order.tcg === 'magic' ? <MagicLanguage order={order} running={running} update={update}/> : undefined;
+    const linked = order.decks.some(deck => deck !== built);
 
-            {(order.tcg === 'magic' || order.homePrint?.sides === 'both') && <CardBack driveId={order.cardBack} onChange={cardBack => onChange({ ...order, cardBack })}/>}
-
-            <section>
-                <h2><SlidersHorizontal/>Profile</h2>
-                <div className="field">
-                    <label htmlFor="profile">Processing profile</label>
-                    <div className="row">
-                        <select id="profile" className="grow" value={order.profile.name} onChange={e => applyProfile(e.target.value)}>
-                            {!savedProfile && <option value={order.profile.name}>{order.profile.name} (deleted)</option>}
-                            {profiles.map(profile => <option key={profile.name} value={profile.name}>{profile.name}</option>)}
-                        </select>
-                        <button disabled={!savedProfile} onClick={() => onEditProfile(order.profile.name)}><SlidersHorizontal/>Edit profile</button>
-                    </div>
-                    <p className="hint">
-                        {describeProcessing(order.profile)}, {describeCopyright(order.profile.postProcessing)}. Another profile or changed settings process all images of this order again.
-                    </p>
+    const decks = order.tcg !== 'other' && (
+        <section>
+            <h2><Layers/>{order.tcg === 'magic' || order.tcg === 'sorcery' ? built ? 'Decks from links' : 'Decks' : 'Deck lists'}</h2>
+            <p className="muted">
+                {order.tcg === 'magic' ? !linked
+                        ? built
+                            ? 'To print a Moxfield or Archidekt deck as well, paste the link of a Moxfield deck that is public or unlisted, or of an Archidekt deck visible without logging in, tick the boards to print and click Add and import.'
+                            : 'Build the deck here, from a search of Scryfall or a pasted list, or paste the link of a Moxfield deck that is public or unlisted or of an Archidekt deck visible without logging in, tick the boards to print and click Add and import.'
+                        : 'Update brings the deck\'s changes from Moxfield or Archidekt and keeps your edits. Changing the address or the boards of a deck removes its cards, so it gets imported again.'
+                    : order.tcg === 'sorcery' ? 'Paste the link of a public deck of sorcerytcg.com or curiosa.io, tick the boards to print and click Add and import. The avatar always comes along; the cards come in the printings the deck names, from the image folder of sorcerytcg.com.'
+                    : order.tcg === 'yugioh' ? 'Paste a .ydk file or a ydke:// link, as EDOPro, Dueling Nexus and YGOPRODeck export decks. The cards come from YGOPRODeck in the artwork the list names.'
+                    : order.tcg === 'lorcana' ? 'Paste the deck list Dreamborn or Inkdecks exports, with lines like "4 Elsa - Snow Queen". The cards come from Lorcast, each in its first printing.'
+                    : order.tcg === 'onepiece' ? 'Paste the deck list OPTCGSim or Limitless exports, with lines like "4xOP01-016", the leader included. The cards come from optcgapi.com in their regular artwork.'
+                    : 'Paste the deck list Pokémon TCG Live or Limitless exports, with lines like "4 Charizard ex OBF 125". The cards come from TCGdex.'}
+                {order.tcg !== 'magic' && ` Update brings the changes of the ${order.tcg === 'sorcery' ? 'deck' : 'list'} and keeps your edits.`}
+            </p>
+            {order.decks.map((deck, index) => isBuiltDeckUrl(deck.url) ? null : (
+                <DeckRow
+                    key={deck.url}
+                    deck={deck}
+                    order={order}
+                    running={running}
+                    importNow={deck.url === fresh}
+                    onImported={(name, cards) => imported(deck.url, name, cards)}
+                    onUpdated={(name, cards) => updated(deck.url, name, cards)}
+                    cardCount={order.cards.filter(card => card.deck === deck.url).reduce((total, card) => total + card.quantity, 0)}
+                    onChange={changed => setDecks(order.decks.map((d, i) => i === index ? changed : d))}
+                    onRemove={() => setDecks(order.decks.filter((_, i) => i !== index))}
+                />
+            ))}
+            {order.tcg === 'magic' || order.tcg === 'sorcery'
+                ? <NewDeck tcg={order.tcg} existing={order.decks} running={running !== undefined} onAdd={(url, data) => addDeck({ url, data })}/>
+                : <NewDeckList tcg={order.tcg} running={running !== undefined} onAdd={(list, data) => addDeck(newDeckList(order, list, data))}/>}
+            {order.tcg === 'magic' && !built && (
+                <div className="row">
+                    <button onClick={() => build(false)}><Hammer/>Build a deck here</button>
+                    <button onClick={() => build(true)}><ClipboardPaste/>Paste a list…</button>
                 </div>
-                {profileChanged && (
-                    <div className="field">
-                        <span/>
-                        <div className="row">
-                            <span className="warning">The profile "{order.profile.name}" was changed since this order took it over.</span>
-                            <button onClick={() => applyProfile(order.profile.name)}><RefreshCw/>Use the changed profile</button>
+            )}
+        </section>
+    );
+
+    return (
+        <>
+            <div className="tabs setup-sections" role="tablist" aria-label="Setup">
+                {sections.map(([key, label, icon]) => (
+                    <button key={key} role="tab" aria-selected={key === shown} onClick={() => onSection(key)}>{icon}{label}</button>
+                ))}
+            </div>
+
+            {/* Every section stays mounted, so an import or a translation that runs goes on while another one is on screen. */}
+            <div className="setup-panel" role="tabpanel" hidden={shown !== 'deck'}>
+                {built && <DeckBuilder order={order} deck={built} update={update} pasteOnOpen={pasting} onRemove={() => setDecks(order.decks.filter(deck => deck !== built))}/>}
+                <div className="form">
+                    {order.tcg === 'other' && <CardSizeSection order={order} onChange={onChange}/>}
+                    {built && !linked
+                        ? <details><summary>Also print a Moxfield or Archidekt deck</summary>{decks}</details>
+                        : decks}
+                </div>
+            </div>
+            {hasBack && (
+                <div className="setup-panel" role="tabpanel" hidden={shown !== 'back'}>
+                    <div className="form"><CardBack driveId={order.cardBack} onChange={cardBack => onChange({ ...order, cardBack })}/></div>
+                </div>
+            )}
+            <div className="setup-panel" role="tabpanel" hidden={shown !== 'settings'}>
+                <div className="form">
+                    {language && <section><h2><Languages/>Language</h2>{language}</section>}
+                    <section>
+                        <h2><SlidersHorizontal/>Processing</h2>
+                        <div className="field">
+                            <label htmlFor="profile">Processing profile</label>
+                            <div className="row">
+                                <select id="profile" className="grow" value={order.profile.name} onChange={e => applyProfile(e.target.value)}>
+                                    {!savedProfile && <option value={order.profile.name}>{order.profile.name} (deleted)</option>}
+                                    {profiles.map(profile => <option key={profile.name} value={profile.name}>{profile.name}</option>)}
+                                </select>
+                                <button disabled={!savedProfile} onClick={() => onEditProfile(order.profile.name)}><SlidersHorizontal/>Edit profile</button>
+                            </div>
+                            <p className="hint">
+                                {describeProcessing(order.profile)}, {describeCopyright(order.profile.postProcessing)}. Another profile or changed settings process all images of this order again.
+                            </p>
                         </div>
-                    </div>
-                )}
-            </section>
+                        {profileChanged && (
+                            <div className="field">
+                                <span/>
+                                <div className="row">
+                                    <span className="warning">The profile "{order.profile.name}" was changed since this order took it over.</span>
+                                    <button onClick={() => applyProfile(order.profile.name)}><RefreshCw/>Use the changed profile</button>
+                                </div>
+                            </div>
+                        )}
+                    </section>
+                </div>
+            </div>
 
             {review && <PrintingReview order={order} deckUrl={review} update={update} onClose={() => setReview(undefined)}/>}
-        </div>
+        </>
     );
 }
 

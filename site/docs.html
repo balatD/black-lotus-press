@@ -34,6 +34,7 @@
             <li><a href="#first-start">First start</a></li>
             <li><a href="#shops">Print shops</a></li>
             <li><a href="#decks">Orders and decks</a></li>
+            <li><a href="#build">Build a deck</a></li>
             <li><a href="#cards">Cards</a></li>
             <li><a href="#print">Print and send</a></li>
             <li><a href="#profiles">Processing profiles</a></li>
@@ -50,7 +51,7 @@
     <main class="docs-content" id="content">
         <h1>Documentation</h1>
         <p class="intro">
-            Black Lotus Press turns Moxfield and Archidekt decks into print-ready card images for the custom playing cards of
+            Black Lotus Press turns decks you build in it, or Moxfield and Archidekt decks, into print-ready card images for the custom playing cards of
             <a href="https://www.meinspiel.de/selbstgestaltete-spielkarten-mit-fotos-gestalten-drucken/">meinspiel.de</a>
             or <a href="https://www.printerstudio.de/machen/blanko-spielkarten-63x88mm-personalisieren.html">printerstudio.de</a> and hands them to the shop, or lays them out on pages for your own printer. This page walks through it from installing to ordering.
         </p>
@@ -92,8 +93,8 @@
                 <li><strong>Resolution:</strong> 300 dpi is what meinspiel.de and printerstudio.de ask for. 600 dpi with upscaling looks sharper; see <a href="#upscaling">Upscaling</a>.</li>
                 <li><strong>Copyright line:</strong> what happens to the copyright line on the cards; see <a href="#profiles">Processing profiles</a>.</li>
             </ul>
-            <p>After the splash screen the app asks where you want to print; see <a href="#shops">Print shops</a>. Then click <em>New order</em>: a dialog asks for its name, the card language and the processing profile, and at the home printer for the card game. <em>Create order</em> takes you to the order's <em>Setup</em> tab.</p>
-            <p>On a first start without orders, a guide in the order list takes you through the first order step by step: it says what to do and highlights the button or field to use next. <em>Turn off the guide</em> hides it, and <em>Show the guide</em> at the bottom of the list brings it back.</p>
+            <p>After the splash screen the app asks where you want to print; see <a href="#shops">Print shops</a>. Then click <em>New order</em>: a dialog asks for its name, where a Magic deck comes from, <em>Build it here</em>, <em>Paste a list</em> or a <em>Moxfield or Archidekt link</em>, the card language of decks from links and the processing profile, and at the home printer for the card game. <em>Create order</em> takes you to the order's <em>Setup</em> tab, to the deck builder when the deck is built in the order.</p>
+            <p>On a first start without orders, a guide in the order list takes you through the first order step by step: it says what to do and highlights the button or field to use next. For a deck built in the order, it stays at the deck until you go on to the cards. <em>Turn off the guide</em> hides it, and <em>Show the guide</em> at the bottom of the list brings it back.</p>
         </section>
 
         <section id="shops">
@@ -128,10 +129,12 @@
         <section id="decks">
             <h2>Orders and decks</h2>
             <p>An order is one print job: one or more decks, a card back, and the settings of a profile. Its tabs are the steps of the job, numbered in their order: <em>Setup</em>, <em>Cards</em>, <em>Print</em>. A tick marks a step that is done, and the bar at the bottom of <em>Setup</em> and <em>Cards</em> leads to the next one.</p>
+            <p><em>Setup</em> is in sections, one on screen at a time: <em>Deck</em> with the deck built in the order and the decks from links, <em>Card back</em>, and <em>Settings</em> with the card language and the processing profile. Other cards have <em>Card size</em> instead of <em>Deck</em>, and orders that print no backs have no <em>Card back</em>.</p>
             <p><em>Rename</em> in the <em>⋯</em> menu at the top of an order gives it another name. Its images and the links to its meinspiel.de games come along.</p>
             <p>Keyboard shortcuts, with Ctrl instead of Cmd on Windows and Linux: <kbd>Cmd</kbd> + <kbd>1</kbd>, <kbd>2</kbd> and <kbd>3</kbd> switch between the tabs, <kbd>Cmd</kbd> + <kbd>F</kbd> finds a card on the <em>Cards</em> tab, and <kbd>Cmd</kbd> + <kbd>N</kbd> starts a new order.</p>
 
             <h3>Add a deck</h3>
+            <p><em>New order</em> asks where the deck of a Magic order comes from. <em>Build it here</em> and <em>Paste a list</em> build the deck in the order, see <a href="#build">Build a deck</a>; <em>Build a deck here</em> and <em>Paste a list…</em> on the <em>Setup</em> tab do so later. A link brings a Moxfield or Archidekt deck:</p>
             <ol>
                 <li>Paste the link of a Moxfield or Archidekt deck, for example <code>https://moxfield.com/decks/…</code> or <code>https://archidekt.com/decks/…</code>. A Moxfield deck has to be public or unlisted, an Archidekt deck visible without logging in.</li>
                 <li>Tick the boards to print, below the link: main board, sideboard, tokens, considering, attractions, contraptions, stickers, planar deck, schemes. Commanders and companions are always included. Archidekt decks have the main board, sideboard, tokens and considering.</li>
@@ -152,10 +155,10 @@
             <p>Every deck of an order is imported on its own, so editing one deck never touches the others.</p>
 
             <h3 id="card-language">Card language</h3>
-            <p><em>Card language</em> on the <em>Setup</em> tab of a Magic order switches every card to its printing in English, German, French, Italian, Spanish, Portuguese, Japanese, Korean, Russian or Chinese: the same set and number, where Scryfall has it, also as a low-resolution scan, which is upscaled like every image. Cards without such a printing stay as they are, and a note names them. Decks imported or updated afterwards come in the language too. MPC Autofill images picked for a card are dropped when its printing switches, as they were picked for the old one. <em>As the decks have them</em> keeps the printings the decks name.</p>
+            <p><em>Card language</em> under <em>Settings</em> on the <em>Setup</em> tab of a Magic order switches every card to its printing in English, German, French, Italian, Spanish, Portuguese, Japanese, Korean, Russian or Chinese: the same set and number, where Scryfall has it, also as a low-resolution scan, which is upscaled like every image. Cards without such a printing stay as they are, and a note names them. Decks imported or updated afterwards come in the language too. MPC Autofill images picked for a card are dropped when its printing switches, as they were picked for the old one. <em>As the decks have them</em> keeps the printings the decks name.</p>
 
             <h3>Card back</h3>
-            <p>Every card without its own back gets the order's card back. <em>Choose from MPC Autofill</em> on the <em>Setup</em> tab shows all card backs of <a href="https://mpcfill.com">MPC Autofill</a> with their creator and resolution; type a name or a creator to find one, and click it. A few whose images MPC Autofill no longer has are marked <em>Not available</em>.</p>
+            <p>Every card without its own back gets the order's card back. <em>Choose from MPC Autofill</em> under <em>Card back</em> on the <em>Setup</em> tab shows all card backs of <a href="https://mpcfill.com">MPC Autofill</a> with their creator and resolution; type a name or a creator to find one, and click it. A few whose images MPC Autofill no longer has are marked <em>Not available</em>.</p>
             <p>The field above the button holds the card back's Google Drive ID, so you can also paste one from MPC Autofill. The preview next to it shows the card back that prints.</p>
             <p>Double-faced cards always get their real back face.</p>
 
@@ -166,6 +169,38 @@
                 <li><strong>Only the order</strong> makes a small file. The other app downloads the images and processes them itself, which needs Upscayl when the order upscales.</li>
             </ul>
             <p><em>Import order</em> below the order list adds such a file. The order keeps the processing settings it was made with, so it prints the same; a name that is taken gets a number, such as <em>sauron (1)</em>. Afterwards the app switches to the order's shop and opens it.</p>
+        </section>
+
+        <section id="build">
+            <h2>Build a deck</h2>
+            <p>A Magic order can have a deck built in it, without Moxfield or Archidekt. It sits in the <em>Deck</em> section of the order's <em>Setup</em> tab, laid out like Moxfield, and its cards are the order's own: the <em>Cards</em> and <em>Print</em> tabs show every change right away, and what you change there, such as the copies or a printing, shows in the deck.</p>
+            <figure class="proof"><img src="img/builder.webp" width="1440" height="900" loading="lazy" alt="A Commander deck built in an order: the banner with Krenko, Mob Boss, 100 cards of 100 and legal in Commander, the cards in columns by card type with their mana costs, and the mana curve and colours next to them."></figure>
+            <ol>
+                <li>Search Scryfall in <em>Add a card</em>, for a card name or anything in <a href="https://scryfall.com/docs/syntax">Scryfall's search syntax</a>, such as <code>t:goblin cmc&lt;=2 c:r</code>. Only paper cards are found; tokens with <code>t:token</code>. A click on a result adds a copy to the board picked next to the field: commander, companion, main board, sideboard or tokens. The results stay open for more cards, until you click elsewhere or press <kbd>Esc</kbd>.</li>
+                <li>Type the copies of a card in front of its name. A click on the name, or on <em>⋯</em> next to it, opens its menu: <em>Change the printing…</em> shows its printings as in the card editor, where a click picks one; <em>Move to</em> puts it on another board; <em>Remove from the deck</em> takes it out.</li>
+            </ol>
+            <p>The commander comes first, then the main board grouped by card type, creatures, planeswalkers, battles, instants, sorceries, artifacts, enchantments, lands and other cards, then the sideboard and tokens, in columns. Pointing at a card shows it large. <em>Stacks</em> shows the cards as images instead, stacked per group as on Archidekt; the card under the pointer comes to the front. Next to the cards, the mana curve counts the copies of the commanders and the main board by mana value, without the lands, and the colours count them per colour.</p>
+            <p>Everything in the deck prints; untick <em>Print</em> on the <em>Cards</em> tab to leave a card out. <em>Remove the deck</em> takes the deck and its cards out of the order.</p>
+
+            <h3>Format</h3>
+            <p>Pick a format in the banner, Commander, Standard, Pioneer, Modern, Legacy, Vintage or Pauper, and the deck is checked against it with the legality Scryfall has for the cards:</p>
+            <ul>
+                <li>banned cards and cards not legal in the format, and in Vintage more than one copy of a restricted card;</li>
+                <li>more than four copies of a card, in Commander more than one, except basic lands and cards that allow more;</li>
+                <li>at least 60 cards in the main board and at most 15 in the sideboard;</li>
+                <li>in Commander one or two commanders, exactly 100 cards with them and no card outside their colours. The sideboard is not part of a Commander deck.</li>
+            </ul>
+            <p>A mark next to a card names its problem, and the list next to the cards names them all. Whether a card can be your commander, or two commanders go together, is not checked. Without a format nothing is.</p>
+
+            <h3 id="paste-list">Paste a list</h3>
+            <p><em>Paste a list…</em> adds the cards of a deck list to the deck. It takes lists as Moxfield, Archidekt, Arena and MTGO export them:</p>
+            <ul>
+                <li>one card per line, like <code>4 Lightning Bolt</code>, <code>4x Lightning Bolt</code> or just <code>Lightning Bolt</code> for one copy;</li>
+                <li>a set code and number in brackets, like <code>1 Sol Ring (C21) 263</code>, pick the printing;</li>
+                <li>headings such as <em>Commander</em>, <em>Companion</em>, <em>Deck</em>, <em>Sideboard</em> and <em>Tokens</em> put the cards below them on that board. The cards of a <em>Maybeboard</em> are left out, as they would print. Without headings, the cards after a blank line go to the sideboard, as MTGO exports it;</li>
+                <li>Archidekt's categories and tags and lines starting with <code>#</code> or <code>//</code> are left out.</li>
+            </ul>
+            <p>A name Scryfall does not know exactly is looked up as near as Scryfall finds it. The lines that are no card and the cards Scryfall does not know are named afterwards.</p>
         </section>
 
         <section id="cards">
@@ -293,7 +328,7 @@
 
         <section id="profiles">
             <h2>Processing profiles</h2>
-            <p>Profiles hold the settings for processing. An order takes over a copy of its profile, which its <em>Setup</em> tab sums up with <em>Edit profile</em> next to it; <em>Back to</em> the order leads there again. When you save changes to a profile, it lists the orders that still use its older settings, and <em>Update them</em> gives them the new ones; an order's <em>Setup</em> tab offers the same for that order. Changing the resolution, the copyright line or the upscaling processes the order's images again.</p>
+            <p>Profiles hold the settings for processing. An order takes over a copy of its profile, which <em>Settings</em> on its <em>Setup</em> tab sums up with <em>Edit profile</em> next to it; <em>Back to</em> the order leads there again. When you save changes to a profile, it lists the orders that still use its older settings, and <em>Update them</em> gives them the new ones; an order's <em>Setup</em> tab offers the same for that order. Changing the resolution, the copyright line or the upscaling processes the order's images again.</p>
             <p><em>Copy profile</em> asks for the name of the copy. The <em>Name</em> field renames a profile when you save it, and the orders that use it stay on it. Switching to another profile or leaving the screen with unsaved changes asks first.</p>
 
             <h3>Copyright line</h3>
@@ -410,6 +445,10 @@
                 <details>
                     <summary>Can I sell or give away the printed cards?</summary>
                     <div><p>Please don't. Card images and names belong to Wizards of the Coast and the artists. Print proxies for your own playtesting and casual games, and follow the print shop's terms. Many stores and tournaments do not allow proxies.</p></div>
+                </details>
+                <details>
+                    <summary>Do I need a Moxfield or Archidekt account?</summary>
+                    <div><p>No. Build the deck right in the order, from a search of Scryfall or a list you paste, see <a href="#build">Build a deck</a>. Decks of Moxfield and Archidekt need no account either, only a link that is public, unlisted or visible without logging in.</p></div>
                 </details>
                 <details>
                     <summary>Why does the app open a browser window for Moxfield?</summary>

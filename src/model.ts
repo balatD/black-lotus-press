@@ -1,3 +1,5 @@
+import type { CardFacts, DeckFormat } from "./decks.js";
+
 export type ScryfallCard = {
     id: string,
     oracle_id?: string,
@@ -110,6 +112,8 @@ export interface DeckConfig {
     name?: string;
     // The pasted deck list of a Yu-Gi-Oh or Pokémon deck, whose url is then an id starting with "list:".
     list?: string;
+    // Of a deck built in the order, whose url is an id starting with "built:"; its cards are the order's own.
+    format?: DeckFormat;
 }
 
 export enum DeckData {
@@ -171,6 +175,8 @@ export interface OrderCard {
     // Moxfield has the card as foil or etched.
     foil?: boolean;
     printing?: ScryfallCard;
+    // Cards of a deck built in the order know what the deck builder needs of them.
+    facts?: CardFacts;
     tcgCard?: TcgCard;
     customImage?: CustomImage;
     mpcfill?: MpcfillImage;
@@ -429,6 +435,10 @@ export function isSorceryDeckUrl(value: string) {
 
 export function isDeckUrl(value: string) {
     return isMoxfieldDeckUrl(value) || isArchidektDeckUrl(value);
+}
+
+export function isBuiltDeckUrl(value: string) {
+    return value.startsWith('built:');
 }
 
 export function deckSite(url: string) {

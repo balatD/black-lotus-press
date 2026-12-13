@@ -1,6 +1,6 @@
 # Black Lotus Press
 
-**Your Moxfield deck, printed.** Black Lotus Press is a free desktop app that turns [Moxfield](https://moxfield.com) and [Archidekt](https://archidekt.com) decks into print-ready card images for the custom playing cards of [meinspiel.de](https://www.meinspiel.de/selbstgestaltete-spielkarten-mit-fotos-gestalten-drucken/) and uploads them to your account, or sends them to the designer of [printerstudio.de](https://www.printerstudio.de/machen/blanko-spielkarten-63x88mm-personalisieren.html), or lays them out as a PDF for your own printer. It takes the exact printings from [Scryfall](https://scryfall.com) or high-resolution images from [MPC Autofill](https://mpcfill.com), cleans them up, upscales them with [Upscayl](https://github.com/upscayl/upscayl-ncnn) and makes them in the colours and size each shop asks for.
+**Your deck, printed.** Black Lotus Press is a free desktop app that turns decks you build in it, or [Moxfield](https://moxfield.com) and [Archidekt](https://archidekt.com) decks, into print-ready card images for the custom playing cards of [meinspiel.de](https://www.meinspiel.de/selbstgestaltete-spielkarten-mit-fotos-gestalten-drucken/) and uploads them to your account, or sends them to the designer of [printerstudio.de](https://www.printerstudio.de/machen/blanko-spielkarten-63x88mm-personalisieren.html), or lays them out as a PDF for your own printer. It takes the exact printings from [Scryfall](https://scryfall.com) or high-resolution images from [MPC Autofill](https://mpcfill.com), cleans them up, upscales them with [Upscayl](https://github.com/upscayl/upscayl-ncnn) and makes them in the colours and size each shop asks for.
 
 ![A tour of the app: the splash screen, the choice of print shop, the cards of an order, the card editor comparing an MPC Autofill image with the Scryfall scan, and the press sheet of the deck](site/img/showcase.webp)
 
@@ -14,6 +14,7 @@
 
 ## What it does
 
+- Builds a Magic deck right in the order, laid out like Moxfield: searches Scryfall in its syntax or takes a pasted Moxfield, Archidekt, Arena or MTGO list, puts the cards on the commander, main, side and token boards, shows them by type in columns or as stacks of images with the mana curve and colours, and checks the deck against Commander, Standard, Pioneer, Modern, Legacy, Vintage or Pauper.
 - Imports Moxfield and Archidekt decks with the boards you choose, and offers non-foil printings for the deck's foils. Switches the cards to their printings in German, French, Japanese or another language Scryfall has, for the whole order or card by card.
 - Lets you check and edit every card: quantities, the print order, brightness and contrast, and in one card editor its image. Printings with prices, MPC Autofill images and own images show large, next to the Scryfall scan and zoomable to the pixel.
 - Shows every pack or deck as a press sheet, fronts and backs.

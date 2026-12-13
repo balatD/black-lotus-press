@@ -1,5 +1,6 @@
 import type { MoxfieldCardDetails } from "./moxfield.js";
 import type { OrderCard, ScryfallCard } from "../model.js";
+import type { CardFacts, FoundCard } from "../decks.js";
 import Bottleneck from "bottleneck";
 
 // Scryfall allows two searches, two lookups by name and two collections a second. Requests sent 500 ms apart can arrive closer together.
@@ -60,6 +61,28 @@ export function toPrinting(json: Record<string, unknown>): ScryfallCard {
         printing.card_faces = json.card_faces.map(face => pick(face, FACE_FIELDS));
     }
     return printing as ScryfallCard;
+}
+
+const COPY_COUNTS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+
+// Double-faced cards have their mana cost and colours on their faces; the front face counts.
+export function toCardFacts(json: Record<string, unknown>): CardFacts {
+    const faces = (json.card_faces ?? []) as Record<string, unknown>[];
+    const text = [json.oracle_text, ...faces.map(face => face.oracle_text)].filter(Boolean).join('\n');
+    const upTo = text.match(/A deck can have up to (\w+) cards named/i)?.[1]?.toLowerCase();
+    const copyLimit = /A deck can have any number of cards named/i.test(text) ? 'any' as const : upTo ? COPY_COUNTS[upTo] ?? Number(upTo) : undefined;
+    return {
+        cmc: (json.cmc ?? faces[0]?.cmc ?? 0) as number,
+        manaCost: (json.mana_cost ?? faces[0]?.mana_cost ?? '') as string,
+        colors: (json.colors ?? faces[0]?.colors ?? []) as string[],
+        colorIdentity: (json.color_identity ?? []) as string[],
+        legalities: (json.legalities ?? {}) as Record<string, string>,
+        ...(copyLimit !== undefined && !Number.isNaN(copyLimit) ? { copyLimit } : {})
+    };
+}
+
+function toFoundCard(json: Record<string, unknown>): FoundCard {
+    return { printing: toPrinting(json), facts: toCardFacts(json) };
 }
 
 // As many cards as Scryfall takes in one request for a collection.
@@ -192,6 +215,73 @@ export async function searchCards(name: string): Promise<ScryfallCard[]> {
         throw new Error(`Scryfall search for cards named ${name} failed (${response.status}): ${await response.text()}`);
     }
     return (await response.json() as { data: Record<string, unknown>[] }).data.map(toPrinting);
+}
+
+// Paper cards that match a query in Scryfall's syntax, one per card, by name, a page of 175 at a time.
+export async function searchDeckCards(query: string, page = 1): Promise<{ cards: FoundCard[], total: number, more: boolean }> {
+    const response = await scryfallFetch(scryfallSearchBottleneck,
+        `https://api.scryfall.com/cards/search?q=${encodeURIComponent(`game:paper ${query}`)}&unique=cards&order=name&page=${page}`, { headers: jsonHeaders });
+    if (response.status === 404) return { cards: [], total: 0, more: false };
+    if (!response.ok) {
+        // A query Scryfall cannot read comes back with its explanation.
+        const details = await response.json().then(json => (json as { details?: string }).details).catch(() => undefined);
+        throw new Error(details ?? `Scryfall search for ${query} failed (${response.status})`);
+    }
+    const result = await response.json() as { data: Record<string, unknown>[], total_cards: number, has_more: boolean };
+    return { cards: result.data.map(toFoundCard), total: result.total_cards, more: result.has_more };
+}
+
+export interface ListLookup {
+    name: string;
+    set?: string;
+    number?: string;
+}
+
+function listIdentifier({ name, set, number }: ListLookup) {
+    if (set && number) return { set: set.toLowerCase(), collector_number: number };
+    return set ? { name, set: set.toLowerCase() } : { name };
+}
+
+function isListedCard(json: Record<string, unknown>, { name, set, number }: ListLookup) {
+    if (set && number) return json.set === set.toLowerCase() && json.collector_number === number;
+    const names = [json.name, ...((json.card_faces ?? []) as { name: string }[]).map(face => face.name)].map(found => String(found).toLowerCase());
+    return names.includes(name.toLowerCase()) && (!set || json.set === set.toLowerCase());
+}
+
+// The cards of a deck list in the printings it names, in its order; a card Scryfall does not have like that is looked up by its name alone,
+// which finds misspelt names and front faces too, and undefined when that finds nothing either.
+export async function findListCards(cards: ListLookup[], onLookedUp?: (card: ListLookup) => void): Promise<(FoundCard | undefined)[]> {
+    const found: (FoundCard | undefined)[] = [];
+    const missing: number[] = [];
+    for (let start = 0; start < cards.length; start += COLLECTION_SIZE) {
+        const batch = cards.slice(start, start + COLLECTION_SIZE);
+        const response = await scryfallFetch(scryfallSearchBottleneck, 'https://api.scryfall.com/cards/collection', {
+            method: 'POST',
+            headers: { ...jsonHeaders, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ identifiers: batch.map(listIdentifier) })
+        });
+        if (!response.ok) {
+            throw new Error(`Scryfall lookup of ${batch.length} cards failed (${response.status}): ${await response.text()}`);
+        }
+        const data = (await response.json() as { data: Record<string, unknown>[] }).data;
+        batch.forEach((card, offset) => {
+            const json = data.find(candidate => isListedCard(candidate, card));
+            if (json) {
+                found[start + offset] = toFoundCard(json);
+                onLookedUp?.(card);
+            } else {
+                missing.push(start + offset);
+            }
+        });
+    }
+
+    for (const index of missing) {
+        const response = await scryfallFetch(scryfallSearchBottleneck, `https://api.scryfall.com/cards/named?fuzzy=${encodeURIComponent(cards[index]!.name)}`, { headers: jsonHeaders });
+        if (response.ok) found[index] = toFoundCard(await response.json() as Record<string, unknown>);
+        else if (response.status !== 404) throw new Error(`Scryfall lookup of ${cards[index]!.name} failed (${response.status}): ${await response.text()}`);
+        onLookedUp?.(cards[index]!);
+    }
+    return Array.from({ length: cards.length }, (_, index) => found[index]);
 }
 
 export async function fetchScryfallImage(url: string): Promise<Buffer> {

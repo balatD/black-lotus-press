@@ -9,7 +9,7 @@ import { useStoredState } from "../useStoredState.js";
 import { ProgressBar } from "./ProgressBar.js";
 
 interface Props {
-    card: OrderCard;
+    card: Pick<OrderCard, 'name' | 'printing'>;
     face: 'front' | 'back';
     selected: string | undefined;
     nonfoilOnly: boolean;

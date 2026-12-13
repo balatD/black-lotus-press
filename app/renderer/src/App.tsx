@@ -7,6 +7,7 @@ import { api, errorMessage } from "./api.js";
 import { Rail } from "./components/Rail.js";
 import { NewOrder } from "./components/NewOrder.js";
 import { OrderScreen, type OrderTab } from "./screens/OrderScreen.js";
+import type { SetupSection } from "./screens/SetupTab.js";
 import { ProfilesScreen } from "./screens/ProfilesScreen.js";
 import { RegistrationMark } from "./components/Decor.js";
 import { Splash } from "./components/Splash.js";
@@ -16,7 +17,8 @@ import { SHOPS } from "./shops.js";
 import { useStoredState } from "./useStoredState.js";
 
 // A profile opened from the setup of an order leads back there.
-type View = { type: 'order', name: string, tab?: OrderTab } | { type: 'profiles', name?: string, from?: string } | { type: 'none' };
+// A new order whose deck comes from a pasted list opens with the list to paste.
+type View = { type: 'order', name: string, tab?: OrderTab, section?: SetupSection, pasting?: boolean } | { type: 'profiles', name?: string, from?: string } | { type: 'none' };
 
 const SAVE_DELAY_MS = 600;
 
@@ -98,11 +100,11 @@ export function App() {
         return saved ? { ...order, homePrint: withFittingGrid({ ...(order.homePrint ?? DEFAULT_HOME_PRINT), ...saved }, cardSize(order)) } : order;
     }
 
-    async function createOrder(order: Order) {
+    async function createOrder(order: Order, pasting: boolean) {
         if (!mayLeave()) return;
         await api.saveOrder(order.shop === 'home' ? await withPrintDefault(order) : order);
         await reload();
-        setView({ type: 'order', name: order.name });
+        setView({ type: 'order', name: order.name, ...(pasting ? { pasting } : {}) });
     }
 
     async function deleteOrder(order: Order) {
@@ -207,6 +209,8 @@ export function App() {
                         onRename={name => renameOrder(order, name)}
                         tab={view.type === 'order' ? view.tab : undefined}
                         onEditProfile={name => void show({ type: 'profiles', name, from: order.name })}
+                        pasting={view.type === 'order' && view.pasting === true}
+                        section={view.type === 'order' ? view.section : undefined}
                         guide={guide === true ? guideSlot ?? undefined : undefined}
                         onGuideOff={() => setGuide(false)}
                     />
@@ -218,7 +222,7 @@ export function App() {
                         orders={orders}
                         start={view.name}
                         from={view.from}
-                        onBack={() => view.from !== undefined && void show({ type: 'order', name: view.from, tab: 'Setup' })}
+                        onBack={() => view.from !== undefined && void show({ type: 'order', name: view.from, tab: 'Setup', section: 'settings' })}
                         onSaved={async () => void await reload()}
                         onRename={renameProfile}
                         onUpdateOrders={changed => changed.forEach(updateOrder)}
@@ -230,7 +234,7 @@ export function App() {
                         <RegistrationMark size={72} className="empty-mark"/>
                         {orders.some(o => o.shop === shop) ? <>
                             <h1>Pick an order on the left</h1>
-                            <p>Or create a new one to turn Moxfield and Archidekt decks into print files for {shop && SHOPS[shop].name}.</p>
+                            <p>Or create a new one to build a deck or turn a Moxfield or Archidekt deck into print files for {shop && SHOPS[shop].name}.</p>
                         </> : <>
                             <h1>Start your first order</h1>
                             <p>An order holds the decks you print together. Give it a name, add the decks, and the app takes you step by step to the print files for {shop && SHOPS[shop].name}.</p>

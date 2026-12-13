@@ -60,6 +60,7 @@ test('an edit made just before quitting is saved', async () => {
     // Playwright reports the held-back close as a dialog, which Electron never shows, so dismissing it fails.
     window.on('dialog', dialog => void dialog.dismiss().catch(() => {}));
     await window.getByRole('button', { name: /^good/ }).click();
+    await window.getByRole('tab', { name: 'Card back' }).click();
     await window.locator('#card-back').fill('edited-before-quitting');
     const closed = app.waitForEvent('close');
     await app.evaluate(({ app }) => app.quit());

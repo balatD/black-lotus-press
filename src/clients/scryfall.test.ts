@@ -2,7 +2,7 @@ import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import type { ScryfallCard } from "../model.js";
 import type { MoxfieldCardDetails } from "./moxfield.js";
-import { findPrintingInLanguage, findScryfallCards, searchCards, searchPrintings, searchTokens } from "./scryfall.js";
+import { findListCards, findPrintingInLanguage, findScryfallCards, searchCards, searchDeckCards, searchPrintings, searchTokens, toCardFacts } from "./scryfall.js";
 
 afterEach(() => mock.restoreAll());
 
@@ -171,4 +171,71 @@ test('findPrintingInLanguage looks up the same set and number in the language, a
     assert.equal(await findPrintingInLanguage({ set: 'tst', collector_number: '2' }, 'ja'), undefined);
     assert.equal(await findPrintingInLanguage({ set: 'tst', collector_number: '3' }, 'ja'), undefined);
     assert.equal(urls[0], 'https://api.scryfall.com/cards/tst/1%E2%98%85/ja');
+});
+
+test('toCardFacts keeps what the deck builder needs, from the front face of a double-faced card, and how many copies a deck can have', () => {
+    const delver = {
+        ...printing('delver'), cmc: 1, color_identity: ['U'], legalities: { modern: 'legal', standard: 'not_legal' },
+        card_faces: [{ name: 'Delver of Secrets', mana_cost: '{U}', colors: ['U'], oracle_text: 'Look at the top card.' }, { name: 'Insectile Aberration', mana_cost: '', colors: ['U'], oracle_text: 'Flying' }]
+    };
+    assert.deepEqual(toCardFacts(delver), { cmc: 1, manaCost: '{U}', colors: ['U'], colorIdentity: ['U'], legalities: { modern: 'legal', standard: 'not_legal' } });
+
+    assert.equal(toCardFacts({ ...printing('rats'), oracle_text: 'A deck can have any number of cards named Relentless Rats.' }).copyLimit, 'any');
+    assert.equal(toCardFacts({ ...printing('dwarves'), oracle_text: 'A deck can have up to seven cards named Seven Dwarves.' }).copyLimit, 7);
+    assert.equal(toCardFacts(printing('ring')).copyLimit, undefined);
+});
+
+test('searchDeckCards searches paper cards in Scryfall\'s syntax a page at a time, and reports a query Scryfall cannot read', async () => {
+    const urls: string[] = [];
+    mock.method(globalThis, 'fetch', async (url: string) => {
+        urls.push(url);
+        if (url.includes('page=2')) return Response.json({ data: [{ ...printing('b'), cmc: 2 }], total_cards: 176, has_more: false });
+        if (url.includes('bad')) return Response.json({ object: 'error', details: 'All of your terms were ignored.' }, { status: 400 });
+        if (url.includes('zzqx')) return new Response('{"object":"error"}', { status: 404 });
+        return Response.json({ data: [printing('a')], total_cards: 176, has_more: true });
+    });
+
+    const first = await searchDeckCards('t:goblin cmc<=2');
+    assert.deepEqual([first.cards.map(card => card.printing.id), first.total, first.more], [['a'], 176, true]);
+    assert.equal((await searchDeckCards('t:goblin cmc<=2', 2)).cards[0]!.facts.cmc, 2);
+    const url = new URL(urls[0]!);
+    assert.deepEqual([url.searchParams.get('q'), url.searchParams.get('unique'), url.searchParams.get('page')], ['game:paper t:goblin cmc<=2', 'cards', '1']);
+
+    assert.deepEqual(await searchDeckCards('zzqx'), { cards: [], total: 0, more: false });
+    await assert.rejects(searchDeckCards('bad'), /All of your terms were ignored/);
+});
+
+test('findListCards looks up 75 cards a request by set and number, name and set or name, and a card Scryfall does not have like that by its name alone', async () => {
+    const bodies: unknown[][] = [];
+    const named: string[] = [];
+    mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => {
+        if (init?.body) {
+            const identifiers = (JSON.parse(String(init.body)) as { identifiers: Record<string, string>[] }).identifiers;
+            bodies.push(identifiers);
+            return Response.json({
+                data: identifiers.filter(identifier => identifier.name !== 'Nonsense' && identifier.collector_number !== '999')
+                    .map(identifier => printing(`${identifier.set ?? 'any'}-${identifier.collector_number ?? identifier.name}`, {
+                        name: identifier.name === 'delver of secrets' ? 'Delver of Secrets // Insectile Aberration' : identifier.name ?? 'Card',
+                        set: identifier.set ?? 'tst', collector_number: identifier.collector_number ?? '1',
+                        ...(identifier.name === 'delver of secrets' ? { card_faces: [{ name: 'Delver of Secrets', type_line: 'Creature' }, { name: 'Insectile Aberration', type_line: 'Creature' }] } : {})
+                    }))
+            });
+        }
+        const name = new URL(url).searchParams.get('fuzzy')!;
+        named.push(name);
+        return name === 'Nonsense' ? new Response('{"object":"error"}', { status: 404 }) : Response.json(printing(`fuzzy-${name}`, { name }));
+    });
+    const cards = [
+        { name: 'Sol Ring', set: 'C21', number: '263' }, { name: 'Bolt', set: 'm10' }, { name: 'delver of secrets' }, { name: 'Nonsense' }, { name: 'Lost', set: 'tst', number: '999' },
+        ...Array.from({ length: 75 }, (_, i) => ({ name: `Card ${i}` }))
+    ];
+
+    const found = await findListCards(cards);
+
+    assert.deepEqual(bodies.map(body => body.length), [75, 5]);
+    assert.deepEqual(bodies[0]!.slice(0, 3), [{ set: 'c21', collector_number: '263' }, { name: 'Bolt', set: 'm10' }, { name: 'delver of secrets' }]);
+    assert.deepEqual(named, ['Nonsense', 'Lost']);
+    assert.deepEqual(found.slice(0, 5).map(card => card?.printing.id), ['c21-263', 'm10-Bolt', 'any-delver of secrets', undefined, 'fuzzy-Lost']);
+    assert.equal(found.length, 80);
+    assert.equal(found[79]?.printing.name, 'Card 74');
 });
