@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 3.0.0
+
+Decks built right in the order, laid out like Moxfield and Archidekt, from a search of Scryfall or a pasted list, and a Setup tab in sections.
 
 - Magic orders build their deck right in the order, without Moxfield or Archidekt. *New order* asks where the deck comes from: *Build it here*, *Paste a list* or a Moxfield or Archidekt link; *Build a deck here* and *Paste a list…* on the *Setup* tab do the same for an order made before.
 - The deck sits in the *Deck* section of the *Setup* tab, laid out like Moxfield and Archidekt: a banner with the commander's art, the cards in columns by board and card type or as stacks of card images, the mana curve and the colours. Search Scryfall in its syntax, add the cards to the commander, companion, main board, sideboard or tokens, and change their copies, printings and boards. Its cards are the order's own, so the *Cards* and *Print* tabs show every change right away.
