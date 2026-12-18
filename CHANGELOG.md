@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 3.0.1
+
+Decks built in the order get the tokens of their cards.
 
 - A deck built in the order gets the tokens its cards make, one of each, as Moxfield and Archidekt list them: they come with the cards you add and go again with the last card that makes them, and tokens you add yourself stay. A deck built with 3.0.0 gets its tokens when you open it.
 
