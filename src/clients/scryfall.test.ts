@@ -2,7 +2,7 @@ import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import type { ScryfallCard } from "../model.js";
 import type { MoxfieldCardDetails } from "./moxfield.js";
-import { findListCards, findPrintingInLanguage, findScryfallCards, searchCards, searchDeckCards, searchPrintings, searchTokens, toCardFacts } from "./scryfall.js";
+import { findCardsById, findListCards, findPrintingInLanguage, findScryfallCards, searchCards, searchDeckCards, searchPrintings, searchTokens, toCardFacts } from "./scryfall.js";
 
 afterEach(() => mock.restoreAll());
 
@@ -178,9 +178,10 @@ test('toCardFacts keeps what the deck builder needs, from the front face of a do
         ...printing('delver'), cmc: 1, color_identity: ['U'], legalities: { modern: 'legal', standard: 'not_legal' },
         card_faces: [{ name: 'Delver of Secrets', mana_cost: '{U}', colors: ['U'], oracle_text: 'Look at the top card.' }, { name: 'Insectile Aberration', mana_cost: '', colors: ['U'], oracle_text: 'Flying' }]
     };
-    assert.deepEqual(toCardFacts(delver), { cmc: 1, manaCost: '{U}', colors: ['U'], colorIdentity: ['U'], legalities: { modern: 'legal', standard: 'not_legal' } });
+    assert.deepEqual(toCardFacts(delver), { cmc: 1, manaCost: '{U}', colors: ['U'], colorIdentity: ['U'], legalities: { modern: 'legal', standard: 'not_legal' }, tokens: [] });
 
-    assert.equal(toCardFacts({ ...printing('rats'), oracle_text: 'A deck can have any number of cards named Relentless Rats.' }).copyLimit, 'any');
+    const rats = { ...printing('rats'), oracle_text: 'A deck can have any number of cards named Relentless Rats.', all_parts: [{ id: 'rats', component: 'token', name: 'Rat' }, { id: 't1', component: 'token', name: 'Rat' }, { id: 'e1', component: 'combo_piece', name: 'Emblem' }] };
+    assert.deepEqual([toCardFacts(rats).copyLimit, toCardFacts(rats).tokens], ['any', [{ id: 't1', name: 'Rat' }]]);
     assert.equal(toCardFacts({ ...printing('dwarves'), oracle_text: 'A deck can have up to seven cards named Seven Dwarves.' }).copyLimit, 7);
     assert.equal(toCardFacts(printing('ring')).copyLimit, undefined);
 });
@@ -238,4 +239,20 @@ test('findListCards looks up 75 cards a request by set and number, name and set 
     assert.deepEqual(found.slice(0, 5).map(card => card?.printing.id), ['c21-263', 'm10-Bolt', 'any-delver of secrets', undefined, 'fuzzy-Lost']);
     assert.equal(found.length, 80);
     assert.equal(found[79]?.printing.name, 'Card 74');
+});
+
+test('findCardsById looks up 75 cards a request by their id, once each, and leaves out ids that are no UUID', async () => {
+    const bodies: string[][] = [];
+    mock.method(globalThis, 'fetch', async (_url: string, init?: RequestInit) => {
+        const ids = (JSON.parse(String(init!.body)) as { identifiers: { id: string }[] }).identifiers.map(identifier => identifier.id);
+        bodies.push(ids);
+        return Response.json({ data: ids.slice(1).map(id => ({ ...printing(id), all_parts: [{ id: 'goblin', component: 'token', name: 'Goblin' }] })) });
+    });
+    const ids = Array.from({ length: 76 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+
+    const found = await findCardsById([...ids, ids[0]!, 'not-a-uuid']);
+
+    assert.deepEqual(bodies.map(body => body.length), [75, 1]);
+    assert.equal(found.length, 74);
+    assert.deepEqual(found[0]!.facts.tokens, [{ id: 'goblin', name: 'Goblin' }]);
 });

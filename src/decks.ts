@@ -10,6 +10,8 @@ export interface CardFacts {
     legalities: Record<string, string>;
     // Cards that say how many copies a deck can have, whatever the format allows.
     copyLimit?: number | 'any';
+    // The tokens the card makes; missing in cards added before they were kept, which the deck builder looks up again.
+    tokens?: { id: string, name: string }[];
 }
 
 export interface FoundCard {
@@ -163,6 +165,51 @@ export function addDeckCards(cards: OrderCard[], deckUrl: string, added: DeckEnt
         });
     }
     return result;
+}
+
+type Token = { id: string, name: string };
+
+// The tokens the cards make, once each, but the printings the deck has already.
+export function missingTokens(cards: OrderCard[], deckUrl: string, made: Token[]): Token[] {
+    return [...new Map(made.map(token => [token.id, token])).values()]
+        .filter(token => !cards.some(card => card.deck === deckUrl && card.printing?.id === token.id));
+}
+
+// A token the deck has already: the same printing, or the same token in another printing, which Scryfall gives the same oracle id.
+// Tokens of the same name can differ, such as a 1/1 and a 4/4 Elemental.
+function hasToken(cards: OrderCard[], deckUrl: string, token: ScryfallCard) {
+    return cards.some(card => card.deck === deckUrl && card.isToken
+        && (card.printing?.id === token.id || (token.oracle_id !== undefined && card.printing?.oracle_id === token.oracle_id)));
+}
+
+// One of each token the deck lacks, as Moxfield and Archidekt list the tokens of a deck. Like the tokens of an Archidekt deck,
+// they carry the id of the token they are, which tells them apart from tokens added by hand.
+export function addDeckTokens(cards: OrderCard[], deckUrl: string, tokens: FoundCard[]): OrderCard[] {
+    let result = cards;
+    for (const token of tokens) {
+        if (hasToken(result, deckUrl, token.printing)) continue;
+        const before = result;
+        result = addDeckCards(before, deckUrl, [{ ...token, board: DeckData.Tokens, quantity: 1 }])
+            .map(card => before.includes(card) ? card : { ...card, imported: { moxfieldId: token.printing.id, quantity: 1 } });
+    }
+    return result;
+}
+
+// The tokens that came with the cards go with the last card that makes them, or a token of their name; tokens added by hand stay.
+export function dropUnmadeTokens(cards: OrderCard[], deckUrl: string): OrderCard[] {
+    const made = cards.filter(card => card.deck === deckUrl && card.board !== DeckData.Tokens).flatMap(card => card.facts?.tokens ?? []);
+    const ids = new Set(made.map(token => token.id));
+    const names = new Set(made.map(token => token.name));
+    return cards.filter(card => card.deck !== deckUrl || card.board !== DeckData.Tokens || card.imported === undefined
+        || ids.has(card.imported.moxfieldId) || names.has(card.name));
+}
+
+// The tokens the cards make, for cards added before they were kept, from the same cards looked up again.
+export function withTokenFacts(cards: OrderCard[], deckUrl: string, found: FoundCard[]): OrderCard[] {
+    return cards.map(card => {
+        const tokens = card.deck === deckUrl && card.facts && !card.facts.tokens ? found.find(other => other.printing.id === card.printing?.id)?.facts.tokens : undefined;
+        return tokens ? { ...card, facts: { ...card.facts!, tokens } } : card;
+    });
 }
 
 // On a board that has the printing already, the copies join it.

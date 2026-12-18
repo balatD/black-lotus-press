@@ -14,7 +14,7 @@ import { DEFAULT_HOME_PRINT, deckSite, DefaultProfile, MAGIC_LANGUAGES, type OnP
 import { cardFaces } from "../../src/pipeline/packs.js";
 import { importDeck, translatePrintings } from "../../src/pipeline/importDecks.js";
 import { importDeckList, resolveDeckList, searchTcgCards } from "../../src/pipeline/deckLists.js";
-import { searchCards, searchDeckCards, searchPrintings, searchTokens } from "../../src/clients/scryfall.js";
+import { findCardsById, searchCards, searchDeckCards, searchPrintings, searchTokens } from "../../src/clients/scryfall.js";
 import { findMpcfillImages, loadPrintingScans, pickSharpestMpcfillImages, recogniseMpcfillImages } from "../../src/mpcfill/recognise.js";
 import { uploadToMeinspiel } from "../../src/clients/meinspiel.js";
 import { sendToPrinterstudio } from "../../src/clients/printerstudio.js";
@@ -313,6 +313,7 @@ export function registerApi(window: BrowserWindow) {
         searchTokens,
         searchCards,
         searchDeckCards,
+        findCardsById,
         searchTcgCards,
         searchMpcfill: (card, face) => findMpcfillImages(card, face, true),
         loadPrintingScans,

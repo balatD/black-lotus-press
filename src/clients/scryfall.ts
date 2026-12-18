@@ -71,13 +71,17 @@ export function toCardFacts(json: Record<string, unknown>): CardFacts {
     const text = [json.oracle_text, ...faces.map(face => face.oracle_text)].filter(Boolean).join('\n');
     const upTo = text.match(/A deck can have up to (\w+) cards named/i)?.[1]?.toLowerCase();
     const copyLimit = /A deck can have any number of cards named/i.test(text) ? 'any' as const : upTo ? COPY_COUNTS[upTo] ?? Number(upTo) : undefined;
+    const tokens = ((json.all_parts ?? []) as ScryfallRelatedCard[])
+        .filter(part => part.component === 'token' && part.id !== json.id)
+        .map(({ id, name }) => ({ id, name }));
     return {
         cmc: (json.cmc ?? faces[0]?.cmc ?? 0) as number,
         manaCost: (json.mana_cost ?? faces[0]?.mana_cost ?? '') as string,
         colors: (json.colors ?? faces[0]?.colors ?? []) as string[],
         colorIdentity: (json.color_identity ?? []) as string[],
         legalities: (json.legalities ?? {}) as Record<string, string>,
-        ...(copyLimit !== undefined && !Number.isNaN(copyLimit) ? { copyLimit } : {})
+        ...(copyLimit !== undefined && !Number.isNaN(copyLimit) ? { copyLimit } : {}),
+        tokens
     };
 }
 
@@ -282,6 +286,25 @@ export async function findListCards(cards: ListLookup[], onLookedUp?: (card: Lis
         onLookedUp?.(cards[index]!);
     }
     return Array.from({ length: cards.length }, (_, index) => found[index]);
+}
+
+// The cards with these Scryfall ids; ids Scryfall does not know are left out.
+export async function findCardsById(ids: string[]): Promise<FoundCard[]> {
+    const known = [...new Set(ids)].filter(id => UUID.test(id));
+    const found: FoundCard[] = [];
+    for (let start = 0; start < known.length; start += COLLECTION_SIZE) {
+        const batch = known.slice(start, start + COLLECTION_SIZE);
+        const response = await scryfallFetch(scryfallSearchBottleneck, 'https://api.scryfall.com/cards/collection', {
+            method: 'POST',
+            headers: { ...jsonHeaders, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ identifiers: batch.map(id => ({ id })) })
+        });
+        if (!response.ok) {
+            throw new Error(`Scryfall lookup of ${batch.length} cards failed (${response.status}): ${await response.text()}`);
+        }
+        found.push(...(await response.json() as { data: Record<string, unknown>[] }).data.map(toFoundCard));
+    }
+    return found;
 }
 
 export async function fetchScryfallImage(url: string): Promise<Buffer> {

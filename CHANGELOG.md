@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A deck built in the order gets the tokens its cards make, one of each, as Moxfield and Archidekt list them: they come with the cards you add and go again with the last card that makes them, and tokens you add yourself stay. A deck built with 3.0.0 gets its tokens when you open it.
+
 ## 3.0.0
 
 Decks built right in the order, laid out like Moxfield and Archidekt, from a search of Scryfall or a pasted list, and a Setup tab in sections.

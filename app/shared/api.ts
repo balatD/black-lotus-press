@@ -95,6 +95,8 @@ export interface Api {
     searchCards(name: string): Promise<ScryfallCard[]>;
     // A page of the cards matching a query in Scryfall's syntax.
     searchDeckCards(query: string, page: number): Promise<{ cards: FoundCard[], total: number, more: boolean }>;
+    // The cards with these Scryfall ids, such as the tokens the cards of a deck make.
+    findCardsById(ids: string[]): Promise<FoundCard[]>;
     // The other artworks of a Yu-Gi-Oh card, or the printings of a Pokémon card in a language, by the card's name.
     searchTcgCards(tcg: TcgCard['tcg'], name: string, language: string): Promise<TcgCard[]>;
     // The MPC Autofill images of a face of the card, NSFW ones too, in MPC Autofill's order.
@@ -120,7 +122,7 @@ export const API_METHODS = [
     'listProfiles', 'saveProfile', 'renameProfile', 'deleteProfile', 'installUpscayl', 'listUpscaylModels', 'chooseFolder',
     'listOrders', 'saveOrder', 'deleteOrder', 'moveOrder', 'copyOrder', 'renameOrder', 'listCardbacks', 'previewCardBack', 'saveMpcfillXml', 'saveHomePdf', 'saveCutFile', 'printHome', 'loadPrintDefault', 'savePrintDefault', 'exportOrder', 'importOrder', 'openOrderFolder',
     'importDeck', 'resolveDeckList', 'importDeckList', 'translatePrintings', 'processImages', 'reprocessImages', 'processCard', 'uploadPacks', 'sendToPrinterstudio', 'pickMpcfillImages', 'listTasks', 'showShopBrowser', 'stopTask',
-    'imageStatus', 'gpuStats', 'searchPrintings', 'searchTokens', 'searchCards', 'searchDeckCards', 'searchTcgCards', 'searchMpcfill', 'loadPrintingScans', 'recogniseMpcfill', 'pickCustomImage', 'pickCardImages', 'copyText', 'updateStatus', 'installUpdate'
+    'imageStatus', 'gpuStats', 'searchPrintings', 'searchTokens', 'searchCards', 'searchDeckCards', 'findCardsById', 'searchTcgCards', 'searchMpcfill', 'loadPrintingScans', 'recogniseMpcfill', 'pickCustomImage', 'pickCardImages', 'copyText', 'updateStatus', 'installUpdate'
 ] as const satisfies readonly (keyof Api)[];
 
 // Fails to compile when a method of Api is missing from API_METHODS.

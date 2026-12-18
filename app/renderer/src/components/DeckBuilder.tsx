@@ -1,8 +1,8 @@
 import { type CSSProperties, type FormEvent, type MouseEvent, useEffect, useRef, useState } from "react";
 import { ChartColumn, CircleCheck, CircleStop, ClipboardPaste, Ellipsis, LayoutGrid, List, Palette, Plus, Search, Trash, TriangleAlert, X } from "lucide-react";
 import {
-    addDeckCards, CARD_GROUPS, type CardGroup, cardGroup, COLORS, DECK_BOARDS, DECK_FORMATS, type DeckBoard, type DeckCard, deckCards, type DeckEntry, type DeckFormat,
-    deckProblems, deckStats, type FoundCard, moveDeckCard
+    addDeckCards, addDeckTokens, CARD_GROUPS, type CardGroup, cardGroup, COLORS, DECK_BOARDS, DECK_FORMATS, type DeckBoard, type DeckCard, deckCards, type DeckEntry, type DeckFormat,
+    deckProblems, deckStats, dropUnmadeTokens, type FoundCard, missingTokens, moveDeckCard, withTokenFacts
 } from "../../../../src/decks.js";
 import { changePrinting, type DeckConfig, type Order, type ScryfallCard } from "../../../../src/model.js";
 import { faceImageUris } from "../../../../src/pipeline/packs.js";
@@ -69,6 +69,10 @@ export function DeckBuilder({ order, deck, update, pasteOnOpen, onRemove }: Prop
     const [hovered, setHovered] = useState<Hovered>();
     const [changing, setChanging] = useState<string>();
     const [pasting, setPasting] = useState(pasteOnOpen);
+    const [tokenError, setTokenError] = useState<string>();
+    // The order's cards as they are now, for lookups that come back later.
+    const latest = useRef(order.cards);
+    latest.current = order.cards;
     const cards = deckCards(order.cards, deck.url);
     const problems = deckProblems(deck.format, cards);
     const stats = deckStats(cards);
@@ -93,12 +97,41 @@ export function DeckBuilder({ order, deck, update, pasteOnOpen, onRemove }: Prop
         setDeck(({ format: _, ...rest }) => format ? { ...rest, format } : rest);
     }
 
+    // Decks built before the tokens of their cards were kept get them now.
+    useEffect(() => {
+        const unknown = cards.filter(card => card.board !== 'tokens' && card.facts.tokens === undefined);
+        if (unknown.length === 0) return;
+        let closed = false;
+        api.findCardsById(unknown.map(card => card.printing.id)).then(found => {
+            if (closed) return;
+            setCards(all => withTokenFacts(all, deck.url, found));
+            return addTokens(found.flatMap(card => card.facts.tokens ?? []));
+        }).catch(e => !closed && setTokenError(`The tokens of the cards could not be looked up: ${errorMessage(e)}`));
+        return () => {
+            closed = true;
+        };
+    }, []);
+
+    // The tokens the cards make come along, as Moxfield and Archidekt list them; those the deck has already are not looked up.
+    async function addTokens(made: { id: string, name: string }[]) {
+        const missing = missingTokens(latest.current, deck.url, made);
+        if (missing.length === 0) return;
+        try {
+            const found = await api.findCardsById(missing.map(token => token.id));
+            setCards(all => addDeckTokens(all, deck.url, found));
+        } catch (e) {
+            setTokenError(`The tokens of the cards could not be looked up: ${errorMessage(e)}`);
+        }
+    }
+
     function add(card: FoundCard) {
         setCards(all => addDeckCards(all, deck.url, [{ ...card, board, quantity: 1 }]));
+        if (board !== 'tokens') void addTokens(card.facts.tokens ?? []);
     }
 
     function addList(entries: DeckEntry[]) {
         setCards(all => addDeckCards(all, deck.url, entries));
+        void addTokens(entries.filter(entry => entry.board !== 'tokens').flatMap(entry => entry.facts.tokens ?? []));
     }
 
     function setQuantity(id: string, quantity: number) {
@@ -107,7 +140,7 @@ export function DeckBuilder({ order, deck, update, pasteOnOpen, onRemove }: Prop
 
     function remove(id: string) {
         setHovered(undefined);
-        setCards(all => all.filter(card => card.id !== id));
+        setCards(all => dropUnmadeTokens(all.filter(card => card.id !== id), deck.url));
     }
 
     function confirmRemove() {
@@ -152,6 +185,7 @@ export function DeckBuilder({ order, deck, update, pasteOnOpen, onRemove }: Prop
             <div className="deck-editor">
                 <div className="deck-main">
                     {cards.length === 0 && <p className="muted">The deck has no cards yet. Search Scryfall above and click a card to add it, or paste a list.</p>}
+                    {tokenError && <p className="error" role="alert">{tokenError}</p>}
                     {view === 'text' ? (
                         <div className="deck-columns">
                             {groups.map(group => (

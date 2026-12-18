@@ -993,9 +993,14 @@ function deckCard(id: string, name: string, extra: Record<string, unknown> = {})
     };
 }
 
+// Krenko makes Goblin tokens, which Scryfall finds by their id, a UUID.
+const GOBLIN_TOKEN = '00000000-0000-4000-8000-00000000600b';
+
 async function mockScryfallDecks() {
     const cards = [
-        deckCard('7', 'Goblin Guide'), deckCard('52', 'Krenko, Mob Boss', { type_line: 'Legendary Creature — Goblin Warrior', cmc: 4, mana_cost: '{2}{R}{R}' }),
+        deckCard('7', 'Goblin Guide'),
+        deckCard('52', 'Krenko, Mob Boss', { type_line: 'Legendary Creature — Goblin Warrior', cmc: 4, mana_cost: '{2}{R}{R}', all_parts: [{ id: GOBLIN_TOKEN, component: 'token', name: 'Goblin' }] }),
+        { ...deckCard('60b', 'Goblin', { type_line: 'Token Creature — Goblin', layout: 'token', cmc: 0, mana_cost: '' }), id: GOBLIN_TOKEN },
         deckCard('263', 'Sol Ring', { type_line: 'Artifact', cmc: 1, mana_cost: '{1}', colors: [], color_identity: [], legalities: { modern: 'not_legal', commander: 'legal' } })
     ];
     await app.evaluate(({ }, cards) => {
@@ -1005,9 +1010,10 @@ async function mockScryfallDecks() {
             if (url.startsWith('https://api.scryfall.com/cards/search')) return Response.json({ data: [cards[0]], total_cards: 1, has_more: false });
             if (url.startsWith('https://api.scryfall.com/cards/named?fuzzy=')) return Response.json({ object: 'error' }, { status: 404 });
             if (url !== 'https://api.scryfall.com/cards/collection') return real(input, init);
-            const identifiers = (JSON.parse(String(init!.body)) as { identifiers: { name?: string, collector_number?: string }[] }).identifiers;
+            const identifiers = (JSON.parse(String(init!.body)) as { identifiers: { id?: string, name?: string, collector_number?: string }[] }).identifiers;
             return Response.json({
-                data: identifiers.flatMap(identifier => cards.filter(card => card.collector_number === identifier.collector_number || card.name.toLowerCase() === identifier.name?.toLowerCase())),
+                data: identifiers.flatMap(identifier => cards.filter(card => card.id === identifier.id || card.collector_number === identifier.collector_number
+                    || card.name.toLowerCase() === identifier.name?.toLowerCase())),
                 not_found: []
             });
         }) as typeof fetch;
@@ -1093,6 +1099,13 @@ test('a pasted list makes the deck of a new Magic order, which is removed again 
     await paste.waitFor({ state: 'detached' });
     await window.getByRole('region', { name: 'Commander' }).getByRole('button', { name: 'Krenko, Mob Boss', exact: true }).waitFor();
     assert.equal(await window.getByRole('spinbutton', { name: 'Copies of Goblin Guide' }).inputValue(), '3');
+
+    // The tokens the cards make come along, as on Moxfield, and go with the last card that makes them.
+    await window.getByRole('region', { name: 'Tokens' }).getByRole('button', { name: 'Goblin', exact: true }).waitFor();
+    assert.equal(await window.getByRole('spinbutton', { name: 'Copies of Goblin', exact: true }).inputValue(), '1');
+    await window.getByRole('button', { name: 'More for Krenko, Mob Boss' }).click();
+    await window.getByRole('button', { name: 'Remove from the deck' }).click();
+    await window.getByRole('region', { name: 'Tokens' }).waitFor({ state: 'detached' });
 
     // The list is asked for once, not again when the Setup tab opens again.
     await window.getByRole('tab', { name: 'Cards' }).click();

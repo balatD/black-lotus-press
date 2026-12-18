@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addDeckCards, type CardFacts, cardGroup, type DeckBoard, type DeckCard, deckCards, type DeckFormat, deckProblems, deckStats, moveDeckCard } from "./decks.js";
+import {
+    addDeckCards, addDeckTokens, type CardFacts, cardGroup, type DeckBoard, type DeckCard, deckCards, type DeckFormat, deckProblems, deckStats, dropUnmadeTokens, missingTokens,
+    moveDeckCard, withTokenFacts
+} from "./decks.js";
 import type { OrderCard, ScryfallCard } from "./model.js";
 
 function entry(name: string, quantity: number, board: DeckBoard = 'mainboard', facts: Partial<CardFacts> = {}, printing: Partial<ScryfallCard> = {}): DeckCard {
@@ -120,4 +123,49 @@ test('moveDeckCard puts a card on another board, where the copies of the same pr
 
     assert.deepEqual(moveDeckCard(cards, 'a', 'tokens').map(card => [card.id, card.board, card.isToken, card.adjustments?.brightness]), [['a', 'tokens', true, 1.2], ['b', 'sideboard', false, undefined]]);
     assert.deepEqual(moveDeckCard(cards, 'a', 'sideboard').map(card => [card.id, card.board, card.quantity]), [['b', 'sideboard', 3]]);
+});
+
+const goblin = { id: 'goblin-1', name: 'Goblin' };
+
+function token(id: string, name: string) {
+    return entry(name, 1, 'tokens', { tokens: [] }, { id, type_line: `Token Creature — ${name}`, layout: 'token' });
+}
+
+test('missingTokens names the tokens the cards make once each, but the printings the deck has already', () => {
+    const cards = [orderCard('krenko', 'built:1'), orderCard('treasure', 'built:1', { board: 'tokens', isToken: true, name: 'Treasure', printing: token('treasure-1', 'Treasure').printing }),
+        orderCard('soldier', 'https://moxfield.com/decks/x', { board: 'tokens', isToken: true, name: 'Soldier', printing: token('soldier-1', 'Soldier').printing })];
+
+    assert.deepEqual(missingTokens(cards, 'built:1', [goblin, goblin, { id: 'treasure-1', name: 'Treasure' }, { id: 'soldier-1', name: 'Soldier' }]),
+        [goblin, { id: 'soldier-1', name: 'Soldier' }]);
+});
+
+test('addDeckTokens adds one of each token the deck lacks after its last card, marked as one that came with the cards, but no other printing of a token it has', () => {
+    const elemental = (id: string, oracle: string) => ({ ...token(id, 'Elemental'), printing: { ...token(id, 'Elemental').printing, oracle_id: oracle } });
+    const cards = [orderCard('krenko', 'built:1'), orderCard('small', 'built:1', { board: 'tokens', isToken: true, name: 'Elemental', printing: elemental('elemental-1', 'small-elemental').printing }),
+        orderCard('other', 'https://moxfield.com/decks/x')];
+
+    const added = addDeckTokens(cards, 'built:1', [token('goblin-1', 'Goblin'), token('goblin-1', 'Goblin'), elemental('elemental-2', 'small-elemental'), elemental('elemental-3', 'big-elemental')]);
+
+    assert.deepEqual(added.map(card => [card.deck, card.board, card.name, card.printing?.id, card.isToken, card.imported?.moxfieldId]), [
+        ['built:1', 'mainboard', 'krenko', undefined, false, undefined], ['built:1', 'tokens', 'Elemental', 'elemental-1', true, undefined],
+        ['built:1', 'tokens', 'Goblin', 'goblin-1', true, 'goblin-1'], ['built:1', 'tokens', 'Elemental', 'elemental-3', true, 'elemental-3'],
+        ['https://moxfield.com/decks/x', 'mainboard', 'other', undefined, false, undefined]
+    ]);
+});
+
+test('dropUnmadeTokens takes out the tokens that came with cards no card of the deck makes any longer, and keeps the tokens added by hand', () => {
+    const made = (id: string, tokens: { id: string, name: string }[]) => orderCard(id, 'built:1', { facts: { ...entry(id, 1).facts, tokens } });
+    const came = (id: string, name: string) => orderCard(id, 'built:1', { board: 'tokens', isToken: true, name, imported: { moxfieldId: id, quantity: 1 } });
+    const cards = [made('beetleback', [{ id: 'goblin-2', name: 'Goblin' }]), made('pia', [{ id: 'thopter-1', name: 'Thopter' }]),
+        came('goblin-1', 'Goblin'), came('treasure-1', 'Treasure'), came('thopter-1', 'Thopter'), orderCard('clue', 'built:1', { board: 'tokens', isToken: true, name: 'Clue' })];
+
+    assert.deepEqual(dropUnmadeTokens(cards, 'built:1').map(card => card.id), ['beetleback', 'pia', 'goblin-1', 'thopter-1', 'clue']);
+});
+
+test('withTokenFacts gives cards added before the tokens were kept the tokens of their printing looked up again', () => {
+    const old = orderCard('krenko', 'built:1', { printing: entry('Krenko', 1).printing, facts: entry('Krenko', 1).facts });
+    const known = orderCard('bolt', 'built:1', { printing: entry('Bolt', 1).printing, facts: { ...entry('Bolt', 1).facts, tokens: [] } });
+    const found = [{ ...entry('Krenko', 1), facts: { ...entry('Krenko', 1).facts, tokens: [goblin] } }, { ...entry('Bolt', 1), facts: { ...entry('Bolt', 1).facts, tokens: [goblin] } }];
+
+    assert.deepEqual(withTokenFacts([old, known], 'built:1', found).map(card => card.facts?.tokens), [[goblin], []]);
 });
