@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 3.1.0
+
+A button to clear an order's image cache, and screens that show the press sheet, the deck and the card list sooner.
 
 - *Clear image cache* in the order's menu deletes the downloaded and processed images of an order from the disk, after asking. Processing downloads and makes them anew.
 - The *Print* tab shows the press sheet sooner: the two steps share the full width, *Save the order as an MPC Autofill XML* and the help of the sliders open on a click, and images that are all ready show as a line of text, not a button.
