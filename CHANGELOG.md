@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- *Clear image cache* in the order's menu deletes the downloaded and processed images of an order from the disk, after asking. Processing downloads and makes them anew.
+- The *Print* tab shows the press sheet sooner: the two steps share the full width, *Save the order as an MPC Autofill XML* and the help of the sliders open on a click, and images that are all ready show as a line of text, not a button.
+- The deck's banner is smaller, so more of its cards fit on screen, and the *Cards* tab starts its list higher up: the hint for reordering is a tooltip of the handle.
+- The *Cards* list no longer runs past the edge of a small window.
+- Smaller fixes: *Create an order* on the empty screen, "no cards yet" for an empty deck built in the order, *Choose from MPC Autofill* before the card back's ID, grey text that is easier to read, and gaps on an even scale.
+
 ## 3.0.1
 
 Decks built in the order get the tokens of their cards.

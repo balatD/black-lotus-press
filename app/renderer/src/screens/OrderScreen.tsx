@@ -1,6 +1,6 @@
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { ArrowRight, ArrowRightLeft, Check, Ellipsis, PencilLine, Share2, Trash, X } from "lucide-react";
+import { ArrowRight, ArrowRightLeft, Check, Ellipsis, ImageOff, PencilLine, Share2, Trash, X } from "lucide-react";
 import { cardSize, type Order, type ProcessingProfile, type Shop } from "../../../../src/model.js";
 import { type SetupSection, SetupTab } from "./SetupTab.js";
 import { CardsTab, isNotOnScryfall } from "./CardsTab.js";
@@ -10,7 +10,7 @@ import { OrderExport } from "../components/OrderExport.js";
 import { useShortcut } from "../useShortcut.js";
 import { useTasks } from "../useTasks.js";
 import { orderNameProblem } from "../components/Rail.js";
-import { errorMessage } from "../api.js";
+import { api, errorMessage } from "../api.js";
 import { SHOPS } from "../shops.js";
 import { Guide, orderStep } from "../components/Guide.js";
 
@@ -58,6 +58,7 @@ export function OrderScreen({ order, orders, profiles, onChange, onFlush, onDele
     const search = useRef<HTMLInputElement>(null);
     const menu = useRef<HTMLDivElement>(null);
     // Taken once, so going back to the Setup tab does not ask for the list again.
+    const [cleared, setCleared] = useState(0);
     const pasteOnOpen = useRef(pasting === true);
     useEffect(() => {
         pasteOnOpen.current = false;
@@ -108,6 +109,16 @@ export function OrderScreen({ order, orders, profiles, onChange, onFlush, onDele
         if (window.confirm(`Delete the order "${order.name}"? The processed images stay in the orders folder.`)) onDelete();
     }
 
+    async function clearImages() {
+        if (!window.confirm(`Clear the image cache of ${order.name}? This deletes its downloaded and processed images from the disk. Processing downloads and makes them anew.`)) return;
+        try {
+            await api.clearImages(order);
+            setCleared(count => count + 1);
+        } catch (e) {
+            window.alert(errorMessage(e));
+        }
+    }
+
     return (
         <>
             <header className="screen-header">
@@ -132,6 +143,7 @@ export function OrderScreen({ order, orders, profiles, onChange, onFlush, onDele
                     {order.tcg === 'magic' && <button className="quiet" onClick={fromMenu(() => setTransferring(true))}><ArrowRightLeft/>Move or copy</button>}
                     <button className="quiet" onClick={fromMenu(() => setExporting(true))}><Share2/>Export</button>
                     {renaming === undefined && <button className="quiet" disabled={busy} onClick={fromMenu(() => setRenaming(order.name))}><PencilLine/>Rename</button>}
+                    <button className="quiet" onClick={fromMenu(() => void clearImages())}><ImageOff/>Clear image cache</button>
                     <button className="quiet danger" onClick={fromMenu(confirmDelete)}><Trash/>Delete order</button>
                 </div>
             </header>
@@ -140,7 +152,7 @@ export function OrderScreen({ order, orders, profiles, onChange, onFlush, onDele
                 {tab === 'Setup' && <SetupTab order={order} profiles={profiles} update={update} onEditProfile={onEditProfile} pasteOnOpen={pasteOnOpen.current}
                                                      section={section} onSection={setSection}/>}
                 {tab === 'Cards' && <CardsTab order={order} update={update} search={search} onSetup={() => setTab('Setup')}/>}
-                {tab === 'Print' && <PrintTab order={order} update={update} onFlush={onFlush} onSetup={() => setTab('Setup')}/>}
+                {tab === 'Print' && <PrintTab order={order} update={update} onFlush={onFlush} onSetup={() => setTab('Setup')} cleared={cleared}/>}
             </div>
             {next && (
                 <footer className="next-step">

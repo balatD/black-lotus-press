@@ -235,6 +235,7 @@ export function App() {
                         {orders.some(o => o.shop === shop) ? <>
                             <h1>Pick an order on the left</h1>
                             <p>Or create a new one to build a deck or turn a Moxfield or Archidekt deck into print files for {shop && SHOPS[shop].name}.</p>
+                            <button onClick={() => setCreating(true)}><Plus/>Create an order</button>
                         </> : <>
                             <h1>Start your first order</h1>
                             <p>An order holds the decks you print together. Give it a name, add the decks, and the app takes you step by step to the print files for {shop && SHOPS[shop].name}.</p>

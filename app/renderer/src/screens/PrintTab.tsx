@@ -36,6 +36,8 @@ interface Props {
     update(change: (order: Order) => Order): void;
     onFlush(): Promise<void>;
     onSetup(): void;
+    // Counts the times the image cache was cleared, to look at the images again.
+    cleared: number;
 }
 
 type Status = { version: string, files: Record<string, number> };
@@ -46,7 +48,7 @@ const ZOOM_MIN = 70;
 const ZOOM_MAX = 320;
 const ZOOM_STEP = 30;
 
-export function PrintTab({ order, update, onFlush, onSetup }: Props) {
+export function PrintTab({ order, update, onFlush, onSetup, cleared }: Props) {
     const [status, setStatus] = useState<Status>({ version: '', files: {} });
     // 0 fits the sheet to the window.
     const [zoom, setZoom] = useStoredState('print-zoom', 0);
@@ -75,7 +77,7 @@ export function PrintTab({ order, update, onFlush, onSetup }: Props) {
     // Also when a job starts or ends, including one started before this tab was opened.
     useEffect(() => {
         void refresh();
-    }, [refresh, running?.id]);
+    }, [refresh, running?.id, cleared]);
 
     useEffect(() => api.onProgress(event => {
         if (event.type === 'face-ready') {
@@ -182,10 +184,12 @@ export function PrintTab({ order, update, onFlush, onSetup }: Props) {
                     <h2><WandSparkles/>Process the card images</h2>
                     <p className="muted">{processed} of {needed.size} images are ready ({describeProcessing(order.profile)}).</p>
                     <div className="row">
-                        <button className={order.shop === 'meinspiel' ? '' : 'primary'} data-guide={order.shop !== 'meinspiel' && !allProcessed ? 'handover' : undefined}
-                                disabled={running !== undefined || allProcessed} onClick={() => void processImages()}>
-                            {allProcessed ? <><Check/>All images are ready</> : <><WandSparkles/>Process images</>}
-                        </button>
+                        {allProcessed ? <span className="with-icon ready"><Check/>All images are ready</span> : (
+                            <button className={order.shop === 'meinspiel' ? '' : 'primary'} data-guide={order.shop !== 'meinspiel' ? 'handover' : undefined}
+                                    disabled={running !== undefined} onClick={() => void processImages()}>
+                                <WandSparkles/>Process images
+                            </button>
+                        )}
                         {job?.kind === 'process' && <button className="quiet" onClick={() => void api.stopTask(job.id)}><CircleStop/>Cancel</button>}
                         {job?.kind !== 'process' && processed > 0 && (
                             <button className="quiet" disabled={running !== undefined} onClick={reprocessAll}><RotateCw/>Process all again</button>
@@ -285,8 +289,8 @@ export function PrintTab({ order, update, onFlush, onSetup }: Props) {
 
             {order.shop === 'home' && <HomeSheet order={order} update={update} pages={packs} cards={cards} status={status}/>}
 
-            {order.shop !== 'home' && <section className="xml-section">
-                <h2><FileCode/>MPC Autofill XML</h2>
+            {order.shop !== 'home' && <details className="xml-section">
+                <summary><span className="with-icon"><FileCode/>Save the order as an MPC Autofill XML</span></summary>
                 <p className="muted">
                     The cards of this order as an order file of MPC Autofill: its images by their ID, the other cards as their processed images on this computer.
                     MPC Autofill's desktop tool orders it at MakePlayingCards or PrinterStudio; its editor on mpcfill.com takes it as well, with images of its own for the cards from this computer.
@@ -296,7 +300,7 @@ export function PrintTab({ order, update, onFlush, onSetup }: Props) {
                     {!xmlReady && <span className="status">Process the images first: the cards without an MPC Autofill image go into the XML as their processed images.</span>}
                     {savedXml && <span className="status">Saved as {savedXml}</span>}
                 </div>
-            </section>}
+            </details>}
 
             <section className="adjust-section">
                 <h2><Sun/>Brightness, contrast and edges</h2>
@@ -307,12 +311,15 @@ export function PrintTab({ order, update, onFlush, onSetup }: Props) {
                     onReset={() => update(current => ({ ...current, adjustments: DEFAULT_ADJUSTMENTS }))}
                     resetLabel={`Back to ${percent(DEFAULT_ADJUSTMENTS.brightness)} and ${percent(DEFAULT_ADJUSTMENTS.contrast)}`}
                     canReset={order.adjustments.brightness !== DEFAULT_ADJUSTMENTS.brightness || order.adjustments.contrast !== DEFAULT_ADJUSTMENTS.contrast || order.adjustments.edges !== undefined}/>
+                <details>
+                <summary>For every card of this order. How it works</summary>
                 <p className="status">
-                    For every card of this order; single cards can get their own on top in the Cards tab. Print comes out darker than the screen,
+                    Single cards can get their own on top in the Cards tab. Print comes out darker than the screen,
                     which is why it starts at {percent(DEFAULT_ADJUSTMENTS.brightness)}. The sheet below shows changes right away. Process the images afterwards:
                     that only takes seconds, because the upscaled images are kept. Darken edges darkens the bleed and border of every card, so black borders print
                     deep black and a cut a little off shows no grey edge; white borders stay white. It shows in the processed images, not on the sheet.
                 </p>
+                </details>
             </section>
 
             {order.shop !== 'home' && <section className="sheet-section">

@@ -6,7 +6,7 @@ import path from "node:path";
 import sharp from "sharp";
 import { DEFAULT_HOME_PRINT, DefaultOrder, DefaultProfile, type HomePrint, NO_ADJUSTMENTS, type Order, type OrderCard, type ScryfallCard } from "../model.js";
 import { cardsDir, customImagePath, setDataRoot } from "../config/paths.js";
-import { cardProfile, faceJobs, forgetImages, imageStatus, processImages, settingsFingerprint, usedBaseImages, writePrintPng } from "./processImages.js";
+import { cardProfile, clearImages, faceJobs, forgetImages, imageStatus, processImages, settingsFingerprint, usedBaseImages, writePrintPng } from "./processImages.js";
 import { moveOrder, saveOrder } from "../config/orderConfigManager.js";
 import { BLANK_FILE } from "./packs.js";
 import { printSizeInPixels } from "../output/printImage.js";
@@ -346,6 +346,19 @@ test('forgetImages drops one face with its base and all its print images, so the
     assert.deepEqual(before.filter(file => !after.includes(file)).sort(), ['base-scryfall-b-front.jpg', 'scryfall-b-front-b110-c100.jpg', 'scryfall-b-front-b143-c100.jpg']);
     await processImages(withB);
     assert.deepEqual(fetched.map(url => url.replace(/^.*\//, '')), ['b.png']);
+});
+
+test('clearImages deletes every image of the order, so the next run downloads them again', async () => {
+    const target = order([card('a', 1)]);
+    await processImages(target);
+    fetched = [];
+
+    await clearImages(target);
+
+    assert.deepEqual(await imageStatus(target), { version: '', files: {} });
+    await fs.access(cardsDir(target)).then(() => assert.fail('the folder of the images is gone'), () => undefined);
+    await processImages(target);
+    assert.ok(fetched.some(url => url.endsWith('a.png')));
 });
 
 test('cardProfile takes the width of other cards for their bleed and upscaling, and leaves cards of 63 mm as they are', () => {

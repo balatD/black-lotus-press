@@ -251,14 +251,14 @@ function CardBack({ driveId, onChange }: { driveId: string, onChange(driveId: st
                         : <div className="placeholder">{preview.error ? 'No image' : driveId ? <ProgressBar progress={undefined} label="Loading"/> : 'No card back'}</div>}
                 </div>
                 <div className="grow" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                    <div className="row">
+                        <button onClick={() => setChoosing(true)}><Images/>Choose from MPC Autofill</button>
+                    </div>
                     <label htmlFor="card-back" className="muted">MPC Autofill card back ID</label>
                     <input id="card-back" value={driveId} spellCheck={false} onChange={e => onChange(e.target.value.trim())}/>
                     {preview.error
                         ? <span className="status error">{preview.error}</span>
                         : <span className="status">The Google Drive ID of a card back from the MPC Autofill database. It is printed on every card without its own back.</span>}
-                    <div className="row">
-                        <button onClick={() => setChoosing(true)}><Images/>Choose from MPC Autofill</button>
-                    </div>
                 </div>
             </div>
             {choosing && <CardbackPicker current={driveId} onPick={onChange} onClose={() => setChoosing(false)}/>}
@@ -356,7 +356,7 @@ function MagicLanguage({ order, running, update }: { order: Order, running: Task
             </select>
             <p className="hint">
                 A language switches every card to its printing in it where Scryfall has one, also as a low-resolution scan; the others stay as they are.
-                Decks then import and update in it. MPC Autofill images picked for a card are dropped when its printing switches.
+                Decks from Moxfield or Archidekt then import and update in it. MPC Autofill images picked for a card are dropped when its printing switches.
             </p>
             {translating && (
                 <div className="row">

@@ -188,6 +188,7 @@ export function CardsTab({ order, update, search, onSetup }: Props) {
                     </div>
                 )}
             </div>
+            <div className="row">
             {kinds.length > 0 && (
                 <div className="chips" role="group" aria-label="Show">
                     <button className="chip" aria-pressed={kind === undefined} onClick={() => setKind(undefined)}>All ({order.cards.length})</button>
@@ -197,16 +198,16 @@ export function CardsTab({ order, update, search, onSetup }: Props) {
                 </div>
             )}
             {order.tcg === 'magic' && <SharpestImages order={order} update={update}/>}
-            <p className="status">{filtering ? 'Clear the search and show all cards to reorder them.' : view === 'list'
-                ? 'Drag cards or use Alt + arrow keys on the handle to change the print order.'
-                : 'Drag cards to change the print order, click a card to choose its image, copies and brightness.'}</p>
+            </div>
+            {(filtering || view === 'cards') && <p className="status">{filtering ? 'Clear the search and show all cards to reorder them.'
+                : 'Drag cards to change the print order, click a card to choose its image, copies and brightness.'}</p>}
 
             {view === 'list' ? (
                 <ol className="card-list">
                     {visible.map(({ card, index }) => (
                         <li key={card.id} className={`card-row${card.excluded ? ' excluded' : ''}${target === index ? ' drop-target' : ''}`} {...dragProps(index)}>
                             <div className="card-line">
-                                <button className="handle" aria-label={`Move ${card.name}`} disabled={filtering}
+                                <button className="handle" aria-label={`Move ${card.name}`} title="Drag, or press Alt + arrow keys, to change the print order" disabled={filtering}
                                         onKeyDown={event => {
                                             if (!event.altKey) return;
                                             if (event.key === 'ArrowUp') move(index, index - 1);

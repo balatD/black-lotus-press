@@ -19,7 +19,7 @@ import { findMpcfillImages, loadPrintingScans, pickSharpestMpcfillImages, recogn
 import { uploadToMeinspiel } from "../../src/clients/meinspiel.js";
 import { sendToPrinterstudio } from "../../src/clients/printerstudio.js";
 import { showShopWindow } from "../../src/clients/shopWindow.js";
-import { forgetImages, imageStatus, processImages } from "../../src/pipeline/processImages.js";
+import { clearImages, forgetImages, imageStatus, processImages } from "../../src/pipeline/processImages.js";
 import { mpcfillImages, mpcfillXml } from "../../src/output/mpcfillXml.js";
 import { cutFile, homePrintHtml, writeHomePdf } from "../../src/output/homePrint.js";
 import { exists } from "../../src/utils/fs.js";
@@ -276,6 +276,10 @@ export function registerApi(window: BrowserWindow) {
                 await forgetImages(order, files);
                 await processImages(order, onProgress, signal);
             }),
+        async clearImages(order) {
+            assertIdle(order.name);
+            await clearImages(order);
+        },
         uploadPacks: (order, done) => runJob(
             { kind: 'upload', title: `Uploading ${order.name} to meinspiel.de`, order: order.name, stoppable: true },
             async (onProgress, signal) => {

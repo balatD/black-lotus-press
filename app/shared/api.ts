@@ -72,6 +72,7 @@ export interface Api {
     processImages(order: Order): Promise<void>;
     // Makes these faces anew from the download on, then processes what is missing.
     reprocessImages(order: Order, files: string[]): Promise<void>;
+    clearImages(order: Order): Promise<void>;
     // The faces of one card, without the shared card back; the other cards' images stay as they are.
     processCard(order: Order, cardId: string): Promise<void>;
     // A game per pack, with an image per card side. The browser stays open after the upload while a game is not saved; it stays a task until closed.
@@ -121,7 +122,7 @@ export interface Api {
 export const API_METHODS = [
     'listProfiles', 'saveProfile', 'renameProfile', 'deleteProfile', 'installUpscayl', 'listUpscaylModels', 'chooseFolder',
     'listOrders', 'saveOrder', 'deleteOrder', 'moveOrder', 'copyOrder', 'renameOrder', 'listCardbacks', 'previewCardBack', 'saveMpcfillXml', 'saveHomePdf', 'saveCutFile', 'printHome', 'loadPrintDefault', 'savePrintDefault', 'exportOrder', 'importOrder', 'openOrderFolder',
-    'importDeck', 'resolveDeckList', 'importDeckList', 'translatePrintings', 'processImages', 'reprocessImages', 'processCard', 'uploadPacks', 'sendToPrinterstudio', 'pickMpcfillImages', 'listTasks', 'showShopBrowser', 'stopTask',
+    'importDeck', 'resolveDeckList', 'importDeckList', 'translatePrintings', 'processImages', 'reprocessImages', 'clearImages', 'processCard', 'uploadPacks', 'sendToPrinterstudio', 'pickMpcfillImages', 'listTasks', 'showShopBrowser', 'stopTask',
     'imageStatus', 'gpuStats', 'searchPrintings', 'searchTokens', 'searchCards', 'searchDeckCards', 'findCardsById', 'searchTcgCards', 'searchMpcfill', 'loadPrintingScans', 'recogniseMpcfill', 'pickCustomImage', 'pickCardImages', 'copyText', 'updateStatus', 'installUpdate'
 ] as const satisfies readonly (keyof Api)[];
 

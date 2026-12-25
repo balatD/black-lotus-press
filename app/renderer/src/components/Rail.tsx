@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { LifeBuoy, Package, PackageOpen, Plus, Search, SlidersHorizontal, Store } from "lucide-react";
-import { isValidOrderName, type Order, type Shop, TCG_NAMES } from "../../../../src/model.js";
+import { isBuiltDeckUrl, isValidOrderName, type Order, type Shop, TCG_NAMES } from "../../../../src/model.js";
 import { buildPacks } from "../../../../src/pipeline/packs.js";
 import { ColorBar, RegistrationMark } from "./Decor.js";
 import { Tasks } from "./Tasks.js";
@@ -87,7 +87,7 @@ export function orderNameProblem(name: string, orders: Order[], shop: Shop | und
 
 function describe(order: Order) {
     const game = order.tcg === 'magic' ? '' : `${TCG_NAMES[order.tcg]}, `;
-    if (order.cards.length === 0) return `${game}not imported`;
+    if (order.cards.length === 0) return `${game}${order.decks.some(deck => isBuiltDeckUrl(deck.url)) ? 'no cards yet' : 'not imported'}`;
     const packs = buildPacks(order).packs.length;
     const unit = order.shop === 'meinspiel' ? 'pack' : order.shop === 'home' ? 'page' : 'deck';
     return `${game}${packs === 1 ? `1 ${unit}` : `${packs} ${unit}s`}`;

@@ -157,7 +157,7 @@ export function DeckBuilder({ order, deck, update, pasteOnOpen, onRemove }: Prop
     return (
         <section className="deck-builder" aria-label="Deck">
             <div className="deck-banner" style={art ? { '--art': `url("${art.art_crop}")` } as CSSProperties : undefined}>
-                {art ? <img className="deck-banner-card" src={art.normal} alt={cover!.name}/> : <span className="deck-banner-card"/>}
+                {art && <img className="deck-banner-card" src={art.normal} alt={cover!.name}/>}
                 <div className="deck-banner-text">
                     <input className="deck-name" aria-label="Name of the deck" value={name} aria-invalid={name.trim() === ''}
                            onChange={e => rename(e.target.value)} onBlur={() => setName(deck.name ?? '')}/>
@@ -177,7 +177,7 @@ export function DeckBuilder({ order, deck, update, pasteOnOpen, onRemove }: Prop
                 </div>
                 <div className="deck-banner-actions">
                     <button onClick={() => setPasting(true)}><ClipboardPaste/>Paste a list…</button>
-                    <button className="quiet danger" onClick={confirmRemove}><Trash/>Remove the deck</button>
+                    <button className="quiet danger" aria-label="Remove the deck" title="Remove the deck" onClick={confirmRemove}><Trash/></button>
                 </div>
             </div>
 

@@ -721,6 +721,7 @@ test('the print tab saves the order as an MPC Autofill XML that points to the pr
     await window.getByRole('button', { name: /xml deck/ }).click();
     await window.getByRole('tab', { name: 'Print' }).click();
 
+    await window.getByText('Save the order as an MPC Autofill XML').click();
     await window.getByRole('button', { name: 'Save MPC Autofill XML' }).click();
 
     await window.getByText(`Saved as ${target}`).waitFor();
@@ -761,6 +762,31 @@ test('an order exported with its images is imported under a free name at its sho
     await window.getByRole('heading', { name: 'xml deck (1)' }).waitFor();
     const cards = await fs.readdir(path.join(root, 'orders', 'xml deck (1)', 'cards'), { withFileTypes: true });
     assert.deepEqual(cards.filter(entry => entry.isFile()).map(entry => entry.name).sort(), ['base-cardback-.jpg', 'base-custom-a.jpg', 'cache.json']);
+
+    await window.getByRole('button', { name: 'Switch print shop' }).click();
+    await chooseShop('meinspiel.de');
+    await window.getByRole('button', { name: /^test/ }).waitFor();
+});
+
+test('the image cache of an order is cleared from the print tab, after asking', async () => {
+    const cards = path.join(root, 'orders', 'xml deck (1)', 'cards');
+    await window.getByRole('button', { name: 'Switch print shop' }).click();
+    await chooseShop('printerstudio.de');
+    await window.getByRole('button', { name: /xml deck \(1\)/ }).click();
+    await window.getByRole('tab', { name: 'Print' }).click();
+    const clear = async () => {
+        await window.getByRole('button', { name: 'Order actions' }).click();
+        await window.getByRole('button', { name: 'Clear image cache' }).click();
+    };
+
+    window.once('dialog', dialog => void dialog.dismiss());
+    await clear();
+    await fs.access(cards);
+
+    window.once('dialog', dialog => void dialog.accept());
+    await clear();
+    for (let attempt = 0; attempt < 20 && await fs.access(cards).then(() => true, () => false); attempt++) await window.waitForTimeout(100);
+    await fs.access(cards).then(() => assert.fail('the images are deleted'), () => undefined);
 
     await window.getByRole('button', { name: 'Switch print shop' }).click();
     await chooseShop('meinspiel.de');

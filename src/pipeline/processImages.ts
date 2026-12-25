@@ -171,6 +171,11 @@ export async function forgetImages(order: Order, files: string[]) {
     }
 }
 
+// Deletes every image made for the order, to free its disk space. The next run downloads and makes them all anew.
+export async function clearImages(order: Order) {
+    await fs.rm(cardsDir(order), { recursive: true, force: true });
+}
+
 // For an order that moves to another shop: its print images have the old shop's colours and size.
 // The base images stay, so making the print images anew only takes seconds.
 export async function forgetPrintImages(order: Order) {
